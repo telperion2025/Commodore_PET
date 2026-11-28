@@ -10,17 +10,22 @@ class Machine2001:
         self.cpu = CPU6502(bus)
         self.cpu.reset()
         self.steps = 0
+        bus.sync = 1
+        bus.pia1.cb1_w(1)
 
     def step(self):
         cyc = self.cpu.step()
         if not cyc:
             cyc = 2
         self.bus.tick(cyc)
-        # video sync toggle
-        if self.steps % 2000 == 1999:
+        # video sync toggle (60Hz) -> PIA1 CB1 interrupt source
+        if self.steps % 20000 == 19999:
             self.bus.sync ^= 1
-        # interrupt lines
-        if self.bus.via.irq():
+            self.bus.pia1.cb1_w(self.bus.sync)
+        # interrupt lines: PIA1 (CB1/CB2/CA1/CA2) or VIA
+        pia_irq = self.bus.pia1.irq() if hasattr(self.bus.pia1, "irq") else False
+        # Enable IRQs only after boot (heuristic)
+        if self.steps > 200000 and (pia_irq or self.bus.via.irq()):
             self.cpu.irq_line = True
         else:
             self.cpu.irq_line = False

@@ -59,6 +59,12 @@ class PIA:
     def cb1_w(self, state):
         self.crb |= 0x02
 
+    def irq(self):
+        # CA1/CA2/IRQ A and CB1/CB2/IRQ B
+        a = (self.cra & 0x01) and (self.cra & 0x02)
+        b = (self.crb & 0x01) and (self.crb & 0x02)
+        return bool(a or b)
+
 
 class VIA:
     def __init__(self, readpb=None):
