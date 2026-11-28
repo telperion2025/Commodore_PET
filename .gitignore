@@ -1,0 +1,7 @@
+# User-supplied ROMs (never committed)
+roms/
+# Python
+__pycache__/
+*.pyc
+# Scratch
+*.log

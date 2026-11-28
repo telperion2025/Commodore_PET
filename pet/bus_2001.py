@@ -1,0 +1,109 @@
+"""PET 2001 (static board) bus: 8K RAM, 1K screen RAM (mirrored), ROM region
+0x9000-0xFFFF (28K), memory-mapped I/O at 0xE800-0xEFFF (PIA1/PIA2/VIA)."""
+
+from pet6502.core import Bus
+from pet.io import PIA, VIA
+
+
+class Bus2001(Bus):
+    def __init__(self, rom_image, char_rom, ram_size=8192, key_rows=None):
+        # ram: allocate 32K? Keep simple: 8K at 0x0000; reads outside RAM return 0xFF
+        self.ram_size = ram_size
+        self.ram = bytearray(ram_size)
+        self.rom = bytearray(rom_image)  # expected 0x7000
+        if len(self.rom) < 0x7000:
+            self.rom += bytearray(0x7000 - len(self.rom))
+        self.char_rom = bytearray(char_rom)
+        if len(self.char_rom) < 0x800:
+            self.char_rom += bytearray(0x800 - len(self.char_rom))
+        self.screen = bytearray(0x400)  # 1K
+        self.key_rows = key_rows if key_rows is not None else [0xFF] * 10
+        self.lock_row = 0xFF
+
+        self.pia1 = PIA(readpa=self._pia1_pa_r, readpb=self._pia1_pb_r,
+                        writepa=self._pia1_pa_w)
+        self.pia2 = PIA()
+        self.via = VIA(readpb=self._via_pb_r)
+
+        # sync flag for VIA pb bit5
+        self.sync = 0
+
+    # ---- keyboard matrix helpers ----
+    def set_key_matrix(self, rows):
+        self.key_rows = list(rows)
+
+    def _pia1_pa_r(self):
+        # lower 4 bits = selected row (m_key), plus diag/eoi
+        m_key = self.pia1.ora & 0x0F
+        return m_key | 0xC0
+
+    def _pia1_pa_w(self, val):
+        self.pia1.ora = val & 0xFF
+        # speaker bit ignored
+
+    def _pia1_pb_r(self):
+        key = self.pia1.ora & 0x0F
+        if 0 <= key <= 7:
+            return self.key_rows[key] & 0xFF
+        if key == 8:
+            return self.key_rows[8] & self.lock_row & 0xFF
+        if key == 9:
+            return self.key_rows[9] & 0xFF
+        return 0xFF
+
+    def _via_pb_r(self):
+        data = 0
+        data |= (self.sync & 1) << 5
+        # IEEE not implemented -> 0
+        return data & 0xFF
+
+    # ---- memory ----
+    def read(self, addr):
+        addr &= 0xFFFF
+        if addr < self.ram_size:
+            return self.ram[addr]
+        if 0x8000 <= addr <= 0x8FFF:
+            return self.screen[addr & 0x3FF]
+        if 0x9000 <= addr <= 0xFFFF:
+            if 0xE800 <= addr <= 0xEFFF:
+                return self._io_read(addr)
+            return self.rom[addr - 0x9000]
+        return 0xFF
+
+    def write(self, addr, value):
+        addr &= 0xFFFF
+        value &= 0xFF
+        if addr < self.ram_size:
+            self.ram[addr] = value
+            return
+        if 0x8000 <= addr <= 0x8FFF:
+            self.screen[addr & 0x3FF] = value
+            return
+        if 0xE800 <= addr <= 0xEFFF:
+            self._io_write(addr, value)
+            return
+        # ROM writes ignored
+
+    def _io_read(self, addr):
+        offset = addr - 0xE800
+        data = 0xFF
+        if offset & 0x10:
+            data &= self.pia1.read(offset & 0x03)
+        if offset & 0x20:
+            data &= self.pia2.read(offset & 0x03)
+        if offset & 0x40:
+            data &= self.via.read(offset & 0x0F)
+        return data & 0xFF
+
+    def _io_write(self, addr, value):
+        offset = addr - 0xE800
+        if offset & 0x10:
+            self.pia1.write(offset & 0x03, value)
+        if offset & 0x20:
+            self.pia2.write(offset & 0x03, value)
+        if offset & 0x40:
+            self.via.write(offset & 0x0F, value)
+
+    def tick(self, cycles):
+        self.via.tick(cycles)
+        # interrupt line handled by machine
