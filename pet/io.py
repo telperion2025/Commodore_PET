@@ -17,9 +17,10 @@ class PIA:
         reg &= 3
         if reg == 0:
             if self.cra & 0x04:
-                if self.readpa_cb:
-                    return self.readpa_cb()
-                return self.ora
+                v = self.readpa_cb() if self.readpa_cb else self.ora
+                # reading ORA clears CA1 flag
+                self.cra &= ~0x02
+                return v
             return self.ddra
         if reg == 1:
             return self.cra
@@ -50,6 +51,13 @@ class PIA:
                 self.ddrb = val
         else:
             self.crb = val & 0x3F
+
+    def ca1_w(self, state):
+        # cassette read transition sets CA1 flag
+        self.cra |= 0x02
+
+    def cb1_w(self, state):
+        self.crb |= 0x02
 
 
 class VIA:

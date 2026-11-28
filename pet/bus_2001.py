@@ -3,6 +3,7 @@
 
 from pet6502.core import Bus
 from pet.io import PIA, VIA
+from pet.cassette import Cassette
 
 
 class Bus2001(Bus):
@@ -20,6 +21,7 @@ class Bus2001(Bus):
         self.key_rows = key_rows if key_rows is not None else [0xFF] * 10
         self.lock_row = 0xFF
 
+        self.cassette = Cassette()
         self.pia1 = PIA(readpa=self._pia1_pa_r, readpb=self._pia1_pb_r,
                         writepa=self._pia1_pa_w)
         self.pia2 = PIA()
@@ -33,9 +35,12 @@ class Bus2001(Bus):
         self.key_rows = list(rows)
 
     def _pia1_pa_r(self):
-        # lower 4 bits = selected row (m_key), plus diag/eoi
+        # lower 4 bits = selected row (m_key), plus diag/eoi, cassette sense bit4
         m_key = self.pia1.ora & 0x0F
-        return m_key | 0xC0
+        data = m_key | 0xC0
+        if self.cassette.sense_r():
+            data |= 0x10
+        return data
 
     def _pia1_pa_w(self, val):
         self.pia1.ora = val & 0xFF
@@ -103,6 +108,10 @@ class Bus2001(Bus):
             self.pia2.write(offset & 0x03, value)
         if offset & 0x40:
             self.via.write(offset & 0x0F, value)
+            # VIA PB3 = cassette write, PB4 = motor
+            if (offset & 0x0F) == 0:
+                self.cassette.write((value >> 3) & 1)
+                self.cassette.motor_w((value >> 4) & 1)
 
     def tick(self, cycles):
         self.via.tick(cycles)
