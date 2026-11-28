@@ -19,7 +19,7 @@ class Machine2001:
             cyc = 2
         self.bus.tick(cyc)
         # video sync toggle (60Hz) -> PIA1 CB1 interrupt source
-        if self.steps % 20000 == 19999:
+        if self.steps % 2000 == 1999:
             self.bus.sync ^= 1
             self.bus.pia1.cb1_w(self.bus.sync)
         # interrupt lines: PIA1 (CB1/CB2/CA1/CA2) or VIA. No step-count gate:

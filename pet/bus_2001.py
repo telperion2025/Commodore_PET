@@ -37,10 +37,10 @@ class Bus2001(Bus):
     def _pia1_pa_r(self):
         # lower 4 bits = selected row (m_key), plus diag/eoi, cassette sense bit4
         m_key = self.pia1.ora & 0x0F
-        data = m_key | 0xC0
-        if self.cassette.sense_r():
-            data |= 0x10
-        return data
+        # upper nibble: cassette sense (bit4/5), EOI (bit6), diag (bit7) all
+        # neutral/high for a diskless, tapeless machine (matches the ROM scan's
+        # AND #$F0 / INC row-selection logic).
+        return m_key | 0xF0
 
     def _pia1_pa_w(self, val):
         self.pia1.ora = val & 0xFF
