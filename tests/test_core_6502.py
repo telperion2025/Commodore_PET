@@ -257,3 +257,44 @@ class TestBRK(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPIAIrqLaw(unittest.TestCase):
+    """PIA.irq() must be flag(bit7/bit6) AND enable(bit0/bit3) — bit 1 is the
+    edge-select, not an enable (review of the beam2 commit)."""
+
+    def test_no_irq_without_flag(self):
+        from pet.io import PIA
+        p = PIA()
+        p.cra = 0x03  # CA1 enabled, rising edge selected, NO flag
+        p.crb = 0x03
+        self.assertFalse(p.irq())
+
+    def test_irq_with_flag_and_enable(self):
+        from pet.io import PIA
+        p = PIA()
+        p.cra = 0x03 | 0x80  # flag + enable
+        self.assertTrue(p.irq())
+        p.cra = 0x02 | 0x80  # flag set but enable clear
+        self.assertFalse(p.irq())
+
+    def test_ca2_flag_gated_by_bit3(self):
+        from pet.io import PIA
+        p = PIA()
+        p.cra = 0x08 | 0x40  # CA2 flag + CA2 enable
+        self.assertTrue(p.irq())
+        p.cra = 0x40         # flag but no enable
+        self.assertFalse(p.irq())
+
+    def test_cb1_edge_sets_flag_per_cr_edge_select(self):
+        from pet.io import PIA
+        p = PIA()
+        p.crb = 0x02        # CB1 rising-edge selected
+        p.cb1_w(1)          # rising
+        self.assertTrue(p.crb & 0x80)
+        p2 = PIA()
+        p2.crb = 0x00       # falling-edge selected
+        p2.cb1_w(1)         # rising: no flag
+        self.assertFalse(p2.crb & 0x80)
+        p2.cb1_w(0)         # falling: flag
+        self.assertTrue(p2.crb & 0x80)

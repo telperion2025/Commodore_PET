@@ -67,10 +67,15 @@ class PIA:
             self.crb |= 0x80
 
     def irq(self):
-        # CA1/CA2/IRQ A and CB1/CB2/IRQ B
-        a = (self.cra & 0x01) and (self.cra & 0x02)
-        b = (self.crb & 0x01) and (self.crb & 0x02)
-        return bool(a or b)
+        # 6821 law: the IRQA/IRQB output is asserted when an interrupt FLAG
+        # (bit 7 = CA1/CB1, bit 6 = CA2/CB2) is set AND its enable bit is set
+        # (bit 0 for CA1/CB1, bit 3 for CA2/CB2). Bit 1 is the edge-select,
+        # not an enable.
+        irqa = ((self.cra & 0x80) and (self.cra & 0x01)) or \
+               ((self.cra & 0x40) and (self.cra & 0x08))
+        irqb = ((self.crb & 0x80) and (self.crb & 0x01)) or \
+               ((self.crb & 0x40) and (self.crb & 0x08))
+        return bool(irqa or irqb)
 
 
 class VIA:
