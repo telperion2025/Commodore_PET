@@ -17,15 +17,16 @@ Offsets below are relative to 0x9000 in the assembled image.
 import os
 
 # PET 2001: per-chip files (as distributed in the zimmers firmware directory)
-# with VICE combined files as fallback. Each chip is 2K.
+# with VICE combined files as fallback. Each chip is 2K. The -09 C000 chip is
+# the REVISED -01 (VICE's basic-1 set starts with -09); prefer it when present.
 PET2001_CHIPS = [
-    ("rom-1-c000.901447-01.bin", 0x3000),
-    ("rom-1-c800.901447-02.bin", 0x3800),
-    ("rom-1-d000.901447-03.bin", 0x4000),
-    ("rom-1-d800.901447-04.bin", 0x4800),
-    ("rom-1-e000.901447-05.bin", 0x5000),
-    ("rom-1-f000.901447-06.bin", 0x6000),
-    ("rom-1-f800.901447-07.bin", 0x6800),
+    [("rom-1-c000.901447-09.bin", "rom-1-c000.901447-01.bin"), 0x3000],
+    ["rom-1-c800.901447-02.bin", 0x3800],
+    ["rom-1-d000.901447-03.bin", 0x4000],
+    ["rom-1-d800.901447-04.bin", 0x4800],
+    ["rom-1-e000.901447-05.bin", 0x5000],
+    ["rom-1-f000.901447-06.bin", 0x6000],
+    ["rom-1-f800.901447-07.bin", 0x6800],
 ]
 # VICE combined equivalents (901439 part numbers on zimmers):
 #   basic 8K = 901447-09(rev -01)/-02/-03/-04, editor 2K = -05, kernal 4K = -06/-07
@@ -38,9 +39,20 @@ PET2001_COMBINED = [
 
 def load_pet2001_roms(roms_dir):
     img = bytearray([0xFF]) * 0x7000
+    # resolve each chip entry: (name-or-[alternatives], offset)
+    def resolve(entry):
+        names, off = entry[0], entry[1]
+        if isinstance(names, str):
+            names = [names]
+        for name in names:
+            path = os.path.join(roms_dir, name)
+            if os.path.exists(path):
+                return path, off
+        return None, off
     layout = None
     first = PET2001_CHIPS[0][0]
-    if os.path.exists(os.path.join(roms_dir, first)):
+    first = first if isinstance(first, str) else first[0]
+    if resolve(PET2001_CHIPS[0])[0]:
         layout = PET2001_CHIPS
     elif os.path.exists(os.path.join(roms_dir, PET2001_COMBINED[0][0])):
         layout = PET2001_COMBINED
@@ -48,8 +60,8 @@ def load_pet2001_roms(roms_dir):
         raise FileNotFoundError(
             "neither chip-level (%s ...) nor VICE combined (%s) PET 2001 ROMs found in %s"
             % (first, PET2001_COMBINED[0][0], roms_dir))
-    for fname, off in layout:
-        path = os.path.join(roms_dir, fname)
+    for entry in layout:
+        path, off = resolve(entry)
         with open(path, "rb") as f:
             data = f.read()
         for i, b in enumerate(data):

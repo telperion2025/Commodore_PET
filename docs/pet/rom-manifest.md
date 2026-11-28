@@ -1,4 +1,13 @@
-# PET ROM Manifest (fingerprints only — binaries never committed)
+# PET ROM Manifest
+
+Binaries may be committed for development per the repo's ROM/disk-image policy
+(see README). This manifest stays the md5 fingerprint record for every image,
+committed or local-only.
+
+| File | md5 | status |
+|---|---|---|
+| rom-1-c000.901447-09.bin | 9eaf58aa938083ad74117a81ac460e37 | committed (revised BASIC 1 C000 chip; preferred by the loader over -01) |
+
 
 Source: zimmers.net firmware directory (https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/).
 Place files under `roms/` locally. md5s recorded 2026-11-28.

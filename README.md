@@ -34,12 +34,12 @@ resources/pet.md          # curated manuals / ROMs / disassemblies / disk-image 
 
 ## Copyright law
 
-No ROM, manual, or copyrighted book is committed to this repo. All such material is user-supplied locally and referenced by link only.
+ROM and disk images follow the policy in the "ROM and disk-image policy" section below (development use; fingerprints in `docs/pet/rom-manifest.md`). Manuals and books remain link-referenced only.
 
 ## Implementation status
 
 - S1 (PET 2001): 6502 core + bus + boot to `*** COMMODORE BASIC ***` / `READY.` (verified headless). Code in `pet/`, `pet6502/`.
-- Run: `python3 run_headless.py` (requires user-supplied ROMs in `roms/`)
+- Run: `python3 run_headless.py` (PET 2001 ROM set is in `roms/`; other models' ROMs per `docs/pet/rom-manifest.md`)
 - Tests: `python3 -m tests.test_boot`
 
 ## ROM and disk-image policy

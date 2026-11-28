@@ -3,7 +3,7 @@
 
 **Repo:** https://github.com/telperion2025/Commodore_PET (empty; first commit = this spec at `docs/pet/design-spec.md`)
 **Date drafted:** 2026-11-28 · **Doctrine:** Pre-1990 Emulation Campaign (Python-first ladder, own emulator not a wrapper)
-**House conventions:** spec before code · [C]/[S]/[TBD] confidence marks · macOS/Linux targets · user-supplied md5-verified ROMs (never committed) · stdlib-only core + headless conformance mode · staged delivery with acceptance gates
+**House conventions:** spec before code · [C]/[S]/[TBD] confidence marks · macOS/Linux targets · md5-verified ROMs (fingerprints in the manifest; committing binaries is per the repo's ROM policy) · stdlib-only core + headless conformance mode · staged delivery with acceptance gates
 
 ## 1. Scope and family-graining decision
 
@@ -63,7 +63,7 @@ Same proven GUI law as the Ace/TRS-80 frontends: headless-testable controller, k
 
 ## 4. Stages and acceptance gates
 
-- **S0 — Curation.** ROM set identification + md5s (BASIC 1, 2, 4 + char ROMs; user-supplied, never committed), per-machine port tables, keyboard matrices, tape format, CRTC register defaults. Deliverables: `resources/pet.md`, `docs/pet/port-tables.md`. Exit: no [TBD] left in this spec.
+- **S0 — Curation.** ROM set identification + md5s (BASIC 1, 2, 4 + char ROMs; md5-fingerprinted), per-machine port tables, keyboard matrices, tape format, CRTC register defaults. Deliverables: `resources/pet.md`, `docs/pet/port-tables.md`. Exit: no [TBD] left in this spec.
 - **S1 — Core + Rung A boot.** 6502 core passes the Dormann suite; 2001 memory map + video; **accept: real ROM cold-boots to `*** COMMODORE BASIC ***` / `READY.` and `PRINT 9` answers ` 9`.**
 - **S2 — Keyboard + Editor.** Type lines through the real ROM editor (chiclet matrix, ghost keys, SHIFT/commodore-key case law). Accept: `10 PRINT "HELLO"` / `RUN`.
 - **S3 — Cassette.** ROM-driven SAVE → decode → LOAD round trip (empirical pulse law).
