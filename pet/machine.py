@@ -34,10 +34,16 @@ class Machine2001:
     def screen_text(self):
         rows = []
         scr = self.bus.screen
+        cols = len(scr) // 25 if len(scr) >= 25 else 40
+        if cols < 40:
+            cols = 40
         for r in range(25):
             line = []
-            for c in range(40):
-                code = scr[r * 40 + c] & 0x7F
+            for c in range(cols):
+                idx = r * cols + c
+                if idx >= len(scr):
+                    break
+                code = scr[idx] & 0x7F
                 if code < 32:
                     ch = chr(code + 64)
                 elif code < 64:
@@ -49,3 +55,7 @@ class Machine2001:
                 line.append(ch)
             rows.append(''.join(line).rstrip())
         return '\n'.join(rows)
+
+
+# Generic alias for 4032/8032 buses
+Machine = Machine2001
