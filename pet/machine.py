@@ -48,15 +48,15 @@ class Machine2001:
                 idx = r * cols + c
                 if idx >= len(scr):
                     break
+                # PET screen codes are ASCII for 0x20-0x7F; 0x00-0x1F are the
+                # graphics glyphs (NOT shifted letters), bit 7 = reverse video.
                 code = scr[idx] & 0x7F
-                if code < 32:
-                    ch = chr(code + 64)
-                elif code < 64:
+                if 0x20 <= code < 0x7F:
                     ch = chr(code)
-                elif code < 96:
-                    ch = chr(code)  # approx
+                elif code == 0x7F:
+                    ch = "█"
                 else:
-                    ch = chr(code)
+                    ch = "·"  # graphics glyph placeholder
                 line.append(ch)
             rows.append(''.join(line).rstrip())
         return '\n'.join(rows)
