@@ -41,3 +41,13 @@ No ROM, manual, or copyrighted book is committed to this repo. All such material
 - S1 (PET 2001): 6502 core + bus + boot to `*** COMMODORE BASIC ***` / `READY.` (verified headless). Code in `pet/`, `pet6502/`.
 - Run: `python3 run_headless.py` (requires user-supplied ROMs in `roms/`)
 - Tests: `python3 -m tests.test_boot`
+
+## ROM and disk-image policy
+
+The previous rule prohibiting storage of ROM and disk images (including
+`.rom`, `.dsk` and similar) in this repository is **deprecated**. ROM and
+disk images may now be committed and stored here. They are used **purely for
+the purposes of development** of this emulator. Unless informed otherwise, all
+ROM and disk images in this repository are **presumed to be abandonware**. If
+you hold rights to an image and object to its presence, please open an issue
+and it will be removed promptly.
