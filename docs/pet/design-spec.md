@@ -1,0 +1,96 @@
+---
+name: "pet-emulator-design-spec"
+title: "Commodore PET Emulator — Design Specification (Whole-Family Ladder)"
+type: "text/markdown"
+---
+
+# Commodore PET Emulator — Design Specification
+
+**Repo:** https://github.com/telperion2025/Commodore_PET (empty; first commit = this spec at `docs/pet/design-spec.md`)
+**Date drafted:** 2026-11-28 · **Doctrine:** Pre-1990 Emulation Campaign (Python-first ladder, own emulator not a wrapper)
+**House conventions:** spec before code · [C]/[S]/[TBD] confidence marks · macOS/Linux targets · user-supplied md5-verified ROMs (never committed) · stdlib-only core + headless conformance mode · staged delivery with acceptance gates
+
+## 1. Scope and family-graining decision
+
+**Whole-family ladder, exactly the Model I → Model III pattern:** one repo, one emulator, three machine layers sharing the same 6502 core and bus skeleton.
+
+| Rung | Machine | Year | Key deltas |
+|---|---|---|---|
+| A | **PET 2001** (incl. 2001-N / "dynamic RAM" retrofit) | 1977 | 4/8K RAM, chiclet keyboard, BASIC 1, 1K screen RAM, discrete-ish I/O, no CRTC-programmable modes |
+| B | **PET 4032** | 1980 | 32K, full-stroke keyboard, BASIC 2, reworked VIA/PIA I/O board, universal-graphics option out of scope initially |
+| C | **PET 8032** | 1980-81 | BASIC 4, 80-column CRTC mode, 12" monitor; the software-rich target |
+
+Family facts marked per-machine where they diverge; anything common is stated once. The 2001-N retrofit and 8096/SuperPET are deferred, not rejected.
+
+## 2. Hardware inventory
+
+### 2.1 CPU — MOS 6502 [S]
+- ~1 MHz (exact crystal derivation TBD in S0; PET clocks are close to but not exactly 1.000 MHz).
+- **From-scratch, table-driven core in the TRS-80 z80 style**: documented opcodes first, then the undocumented "illegal" opcodes — PET software, like all 6502-era code, leans on them.
+- Validation oracle: **Klaus Dormann 6502 functional test suite** (public domain, the ZEXDOC analogue) plus the 6502 decimal-mode and cycle-count suites; run headless with checkpoints because full passes take hours in pure Python.
+- Confirmed house lesson applied from day one: 16-bit load/store helpers must write both bytes through the 8-bit bus (the `LD (nn),HL` TRS-80/Ace bug class).
+
+### 2.2 Video — MOS 6545 CRTC [S]
+- Character cell display, screen RAM on the CPU bus, character generator ROM (2K, with PET's lower/upper-case + graphics glyph set).
+- The 2001's and the 4032/8032's CRTC variants and register sets differ; exact chip (6545-1 vs clones) and default register power-up values are S0 curation items [TBD].
+- 8032: the CRTC is reprogrammed by BASIC 4 for 80×25; the emulator must implement programmable registers rather than a fixed mode.
+- Rendering: 1-bit framebuffer, PPM/SVG screenshot pipeline identical to the Ace project's white-on-green law.
+
+### 2.3 I/O chips [S, port tables TBD]
+- 6520 PIA(s): keyboard scan (2001 chiclet; later full-stroke) and other parallel lines.
+- 6522 VIA(s): Datasette cassette, IEEE-488 handshake, timers. The 4032/8032 have a different VIA/PIA allocation than the 2001 — per-machine port tables are a Stage 0/S1 deliverable (`docs/pet/port-tables.md`, TRS-80 style).
+- IEEE-488 interface: primary external bus for the 2040/4040 disk drives. Emulated devices behind a bus abstraction: tape first, then disk (D80/D90 image container law TBD against VICE source as reference oracle).
+
+### 2.4 Cassette — Datasette [S]
+- PET tape format: leader, sync, block structure with checksums; BASIC 2/4 header conventions. Exact pulse law [TBD], recovered empirically by capturing the ROM's own write routine (the proven Ace method) before any codec is written.
+
+### 2.5 Memory maps [S, exact regions TBD]
+- Common skeleton: low RAM from 0x0000 up, screen/char window in the 0x8000 region, BASIC + Editor ROMs, kernal at the top. The 2001's map (4/8K, screen/char interleave at 0x8000) differs materially from the 4032/8032 (32K contiguous, relocated screen base); S1 implements one `Bus` subclass per rung.
+
+## 3. Architecture (Python, stdlib-only core)
+
+```
+pet6502/core.py        # 6502 CPU core, bus-agnostic (the reusable family asset)
+pet/bus_2001.py        # Rung A memory map + PIA/VIA wiring
+pet/bus_40xx.py        # Rung B/C bus (shared; CRTC config differs)
+pet/crtc.py            # 6545 model with programmable registers
+pet/keyboard.py        # per-machine key matrices + ghost-key law
+pet/cassette.py        # Datasette codec (empirical pulse capture, Ace method)
+pet/ieee488.py         # bus abstraction + virtual tape/disk devices
+pet/machine.py         # frame scheduler (T-state ledger, interrupt cadence)
+ui/tk_frontend.py      # Tkinter GUI (ROM verify, tape mount, monitor window, screenshots)
+run_headless.py        # user-supplied ROM, md5-gate, conformance mode
+```
+
+Same proven GUI law as the Ace/TRS-80 frontends: headless-testable controller, keysym table, tape mounts and auto-plays on loader entry, Monitor window classifying idle loops.
+
+## 4. Stages and acceptance gates
+
+- **S0 — Curation.** ROM set identification + md5s (BASIC 1, 2, 4 + char ROMs; user-supplied, never committed), per-machine port tables, keyboard matrices, tape format, CRTC register defaults. Deliverables: `resources/pet.md`, `docs/pet/port-tables.md`. Exit: no [TBD] left in this spec.
+- **S1 — Core + Rung A boot.** 6502 core passes the Dormann suite; 2001 memory map + video; **accept: real ROM cold-boots to `*** COMMODORE BASIC ***` / `READY.` and `PRINT 9` answers ` 9`.**
+- **S2 — Keyboard + Editor.** Type lines through the real ROM editor (chiclet matrix, ghost keys, SHIFT/commodore-key case law). Accept: `10 PRINT "HELLO"` / `RUN`.
+- **S3 — Cassette.** ROM-driven SAVE → decode → LOAD round trip (empirical pulse law).
+- **S4 — Rung B (4032).** BASIC 2 boots; acceptance: boot, `PRINT 9`, tape round trip at 32K; VIA/PIA port remap verified.
+- **S5 — Rung C (8032).** BASIC 4 boots, 80-column CRTC reprogram, keyboard with the full-stroke layout.
+- **S6 — IEEE-488 disk.** Virtual 4040-class drive, container format chosen after TRS-80-style fingerprinting (D80/D64-PET dialects; [TBD] until S0 curation).
+- **S7 — Frontend + polish.** Tkinter GUI (ROM picker per rung, tape mount/record, monitor, screenshots, state snapshots), cross-run determinism, golden boot logs.
+
+## 5. Open TBD ledger
+
+1. Exact 2001 I/O chip set and port allocation (PIA/VIA count and addresses) — S0.
+2. CRTC chip variant + power-up register values per model — S0.
+3. 6502 illegal-opcode coverage level required for real PET ROMs — observed empirically at S1.
+4. PET cassette block law (pulse widths, checksum, header) — S0/S3, ROM capture.
+5. IEEE-488 device emulation scope and disk container format — S6.
+6. ROM md5s and lawful sourcing for BASIC 1/2/4 — S0, user-supplied.
+7. 2001-N / "Upgrade" ROM compatibility switch — deferred, decide after Rung A boots.
+
+## 6. Risks & mitigations
+
+- **6502 illegal opcodes** destabilising real-ROM boot: the TRS-80 `PRINT 9` lesson says classify core bugs early; run the Dormann suite before the first boot attempt.
+- **Python speed** at 1 MHz 6502 ≈ ~1M instr/s territory (proven fine for Z80 at 2 MHz; PET should be easier).
+- **IEEE-488 complexity**: tape-first ordering keeps the ladder bootable before the disk stage.
+
+## 7. Status
+
+Spec drafted 2026-11-28, awaiting Andrew's review. Next action: commit this spec to the empty repo as the first commit, then open S0 curation.
