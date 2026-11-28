@@ -1,8 +1,3 @@
----
-name: "pet-emulator-design-spec"
-title: "Commodore PET Emulator — Design Specification (Whole-Family Ladder)"
-type: "text/markdown"
----
 
 # Commodore PET Emulator — Design Specification
 

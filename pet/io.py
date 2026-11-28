@@ -18,17 +18,18 @@ class PIA:
         if reg == 0:
             if self.cra & 0x04:
                 v = self.readpa_cb() if self.readpa_cb else self.ora
-                # reading ORA clears CA1 flag
-                self.cra &= ~0x02
+                # reading ORA clears the CA1 flag (bit 7) and IRQA2 (bit 6)
+                self.cra &= ~0xC0
                 return v
             return self.ddra
         if reg == 1:
             return self.cra
         if reg == 2:
             if self.crb & 0x04:
-                if self.readpb_cb:
-                    return self.readpb_cb()
-                return self.orb
+                v = self.readpb_cb() if self.readpb_cb else self.orb
+                # reading ORB clears the CB1 flag (bit 7) and IRQB2 (bit 6)
+                self.crb &= ~0xC0
+                return v
             return self.ddrb
         return self.crb
 
@@ -53,11 +54,17 @@ class PIA:
             self.crb = val & 0x3F
 
     def ca1_w(self, state):
-        # cassette read transition sets CA1 flag
-        self.cra |= 0x02
+        # 6821 law: bit 1 of CRA selects the active edge (1 = rising).
+        # The IRQA1 flag (CRA bit 7) is set on the active edge regardless of
+        # the interrupt-enable bit (bit 0 gates only the IRQ output line).
+        rising = bool(state)
+        if rising == bool(self.cra & 0x02):
+            self.cra |= 0x80
 
     def cb1_w(self, state):
-        self.crb |= 0x02
+        rising = bool(state)
+        if rising == bool(self.crb & 0x02):
+            self.crb |= 0x80
 
 
 class VIA:
@@ -84,6 +91,8 @@ class VIA:
         if reg == 3:
             return self.ddra
         if reg == 4:
+            # reading T1 counter low clears the T1 interrupt flag
+            self.ifr &= ~0x40
             return self.t1c & 0xFF
         if reg == 5:
             return (self.t1c >> 8) & 0xFF

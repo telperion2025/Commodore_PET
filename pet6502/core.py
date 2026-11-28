@@ -47,6 +47,8 @@ class CPU6502:
         self._irq_pending = False
         # cycle counter (approx)
         self.cycles = 0
+        # set by the KIL/JAM illegal opcodes; step() becomes a no-op
+        self.jammed = False
         # build dispatch
         self._table = self._build()
 
@@ -146,63 +148,66 @@ class CPU6502:
     # ALU
     # ------------------------------------------------------------------
     def _adc(self, val):
+        # NMOS 6502 law (Bruce Clark, 6502.org decimal-mode document):
+        #   Z comes from the BINARY result; N and V come from the
+        #   intermediate value (low nibble corrected, high nibble not);
+        #   C and A come from the decimal result (D=1) or binary result (D=0).
+        carry_in = 1 if self.p & C else 0
+        bin_res = self.a + val + carry_in
+        lo = (self.a & 0x0F) + (val & 0x0F) + carry_in
+        if lo > 9:
+            lo += 6
+        hi = (self.a >> 4) + (val >> 4) + (1 if lo > 0x0F else 0)
+        # N and V from the intermediate value
+        inter = ((hi & 0x0F) << 4) | (lo & 0x0F)
+        n = 1 if inter & 0x80 else 0
+        v = ((self.a ^ val) & 0x80) == 0 and ((self.a ^ inter) & 0x80) != 0
         if self.p & D:
-            # decimal
-            lo = (self.a & 0x0F) + (val & 0x0F) + (1 if self.p & C else 0)
-            hi = (self.a >> 4) + (val >> 4)
-            if lo > 9:
-                lo += 6
-                hi += 1
-            # overflow for decimal (approx)
-            v = ((self.a ^ val) & 0x80) == 0 and ((self.a ^ (lo | (hi << 4))) & 0x80) != 0
             if hi > 9:
                 hi += 6
-            res = (lo & 0x0F) | ((hi & 0x0F) << 4)
-            c = hi > 0x0F
-            self.a = res & 0xFF
-            self.p = (self.p & ~(N | V | Z | C)) 
-            self._set_nz(self.a)
-            if c:
-                self.p |= C
-            if v:
-                self.p |= V
+            c = 1 if hi > 0x0F else 0
+            self.a = ((hi & 0x0F) << 4) | (lo & 0x0F)
         else:
-            res = self.a + val + (1 if self.p & C else 0)
-            v = ((self.a ^ val) & 0x80) == 0 and ((self.a ^ res) & 0x80) != 0
-            c = res > 0xFF
-            self.a = res & 0xFF
-            self.p &= ~(N | V | Z | C)
-            self._set_nz(self.a)
-            if c:
-                self.p |= C
-            if v:
-                self.p |= V
+            c = 1 if bin_res > 0xFF else 0
+            self.a = bin_res & 0xFF
+        self.p &= ~(N | V | Z | C)
+        if bin_res & 0xFF == 0:
+            self.p |= Z
+        if n:
+            self.p |= N
+        if c:
+            self.p |= C
+        if v:
+            self.p |= V
 
     def _sbc(self, val):
+        # NMOS 6502 law: N, V, C and Z all come from the BINARY result;
+        # only A is decimal when D=1.
+        bin_res = self.a - val - (0 if self.p & C else 1)
+        n = 1 if bin_res & 0x80 else 0
+        z = 1 if bin_res & 0xFF == 0 else 0
+        c = 1 if bin_res >= 0 else 0
+        v = ((self.a ^ val) & 0x80) != 0 and \
+            ((self.a ^ (bin_res & 0xFF)) & 0x80) != 0
         if self.p & D:
-            # decimal subtract
-            borrow = 0 if self.p & C else 1
-            lo = (self.a & 0x0F) - (val & 0x0F) - borrow
+            lo = (self.a & 0x0F) - (val & 0x0F) - (0 if self.p & C else 1)
             if lo < 0:
                 lo -= 6
-            hi = (self.a >> 4) - (val >> 4)
-            if lo < 0:
-                hi -= 1
+            hi = (self.a >> 4) - (val >> 4) - (1 if lo < 0 else 0)
             if hi < 0:
                 hi -= 6
-            res = (lo & 0x0F) | ((hi & 0x0F) << 4)
-            c = hi >= 0
-            v = ((self.a ^ val) & 0x80) != 0 and ((self.a ^ res) & 0x80) != 0
-            self.a = res & 0xFF
-            self.p &= ~(N | V | Z | C)
-            self._set_nz(self.a)
-            if c:
-                self.p |= C
-            if v:
-                self.p |= V
+            self.a = ((hi & 0x0F) << 4) | (lo & 0x0F)
         else:
-            val = val ^ 0xFF
-            self._adc(val)
+            self.a = bin_res & 0xFF
+        self.p &= ~(N | V | Z | C)
+        if z:
+            self.p |= Z
+        if n:
+            self.p |= N
+        if c:
+            self.p |= C
+        if v:
+            self.p |= V
 
     def _cmp(self, reg, val):
         res = reg - val
@@ -227,6 +232,8 @@ class CPU6502:
     # step
     # ------------------------------------------------------------------
     def step(self):
+        if self.jammed:
+            return 2
         # handle NMI
         if self._nmi_pending:
             self._nmi_pending = False
@@ -691,9 +698,11 @@ class CPU6502:
             s.pc &= 0xFFFF
         add(0x60, 6, rts)
         def rti(s):
-            s.p = (s._pop() & ~B) | (s.p & B)  # keep B? standard: restore all except B maybe
-            # Actually restore P fully except bit5 unused; B is from stack
-            s.p = s._pop()
+            # Pop P once (restore all bits the stack carried; the P register
+            # ignores the B flag and bit 5 is unused), then the return PC.
+            # BUGFIX: the previous code popped P twice, consuming the return
+            # address low byte as P and derailing every IRQ handler.
+            s.p = (s._pop() & ~B) | 0x20
             lo = s._pop()
             hi = s._pop()
             s.pc = (hi << 8) | lo
@@ -706,17 +715,8 @@ class CPU6502:
         add(0x08, 3, php)
         def pla(s): s.a = s._pop(); s._set_nz(s.a)
         add(0x68, 4, pla)
-        def plp(s): s.p = (s._pop() & 0xEF) | (s.p & 0x20)  # bit5 unused; clear B? standard restore
-            # simpler: restore all
-        # redefine cleanly:
-        def plp2(s):
-            s.p = s._pop()
-        # replace
-        T[0x28] = lambda self: (plp2(self), 4)[1] if False else None
-        # We'll just add via add:
-        def _plp(s): s.p = s._pop()
-        # remove previous lambda hack by overwriting
-        add(0x28, 4, _plp)
+        def plp(s): s.p = (s._pop() & ~B) | 0x20
+        add(0x28, 4, plp)
 
         # --- flags ---
         def clc(s): s.p &= ~C
@@ -764,20 +764,186 @@ class CPU6502:
             s.pc = s.bus.read(0xFFFE) | (s.bus.read(0xFFFF) << 8)
         add(0x00, 7, brk)
 
-        # illegal/undocumented common opcodes: implement as NOPs or simple
-        # (many PET ROMs may not use them; add more if needed)
-        for code in [0x02,0x03,0x04,0x07,0x0B,0x0C,0x0F,0x12,0x13,0x14,0x17,0x1A,0x1B,0x1C,0x1F,
-                     0x22,0x23,0x27,0x2B,0x2F,0x32,0x33,0x34,0x37,0x3A,0x3B,0x3C,0x3F,
-                     0x42,0x43,0x44,0x47,0x4B,0x4F,0x52,0x53,0x54,0x57,0x5A,0x5B,0x5C,0x5F,
-                     0x62,0x63,0x64,0x67,0x6B,0x6F,0x72,0x73,0x74,0x77,0x7A,0x7B,0x7C,0x7F,
-                     0x80,0x82,0x83,0x87,0x89,0x8B,0x8F,0x92,0x93,0x97,0x9B,0x9C,0x9E,0x9F,
-                     0xA3,0xA7,0xAB,0xAF,0xB2,0xB3,0xB7,0xBB,0xBF,
-                     0xC2,0xC3,0xC7,0xCB,0xCF,0xD2,0xD3,0xD4,0xD7,0xDA,0xDB,0xDC,0xDF,
-                     0xE2,0xE3,0xE7,0xEB,0xEF,0xF2,0xF3,0xF4,0xF7,0xFA,0xFB,0xFC,0xFF]:
-            if code not in T:
-                add(code, 2, nop)
+        # --------------------------------------------------------------
+        # Undocumented ("illegal") opcodes, NMOS 6502.
+        # BUGFIX: these used to be plain 2-cycle NOPs that did NOT consume
+        # their operand bytes, derailing any code path hitting one.
+        # The stable RMW families (SLO/SRE/RLA/RRA/DCP/ISC/LAX/SAX) are
+        # implemented exactly; KIL jams; the unstable ones (SHY/SHX/SHA/XAA/
+        # LXA/SBX approximations) are commented where behaviour varies per
+        # chip revision.
+        # NOTE: the RMW-combined families operate on the memory operand and
+        # always in binary arithmetic, even when D is set [S per NMOS docs].
 
-        # LAX/SAX/DCP/ISC/SLO/SRE/RLA/RRA etc. quick common (optional) skipped.
+        def nop_imm(s): s._fetch()
+        def nop_zp(s): s._zp()
+        def nop_zpx(s): s._zp_x()
+        def nop_abs(s): s._abs()
+        def nop_absx(s): s._abs_x()
+
+        def lax(s, a):
+            v = s.bus.read(a); s.a = v; s.x = v; s._set_nz(v)
+        def sax(s, a):
+            s.bus.write(a, s.a & s.x)
+        def dcp(s, a):
+            v = (s.bus.read(a) - 1) & 0xFF; s.bus.write(a, v); s._cmp(s.a, v)
+        def isc(s, a):
+            v = (s.bus.read(a) + 1) & 0xFF; s.bus.write(a, v); s._sbc(v)
+        def slo(s, a):
+            v = s.bus.read(a); c = (v >> 7) & 1; v = (v << 1) & 0xFF
+            s.bus.write(a, v); s.a |= v; s._set_nz(s.a)
+            s.p = (s.p & ~C) | c
+        def sre(s, a):
+            v = s.bus.read(a); c = v & 1; v >>= 1
+            s.bus.write(a, v); s.a ^= v; s._set_nz(s.a)
+            s.p = (s.p & ~C) | c
+        def rla(s, a):
+            v = s.bus.read(a); c = (v >> 7) & 1
+            v = ((v << 1) | (1 if s.p & C else 0)) & 0xFF
+            s.bus.write(a, v); s.a &= v; s._set_nz(s.a)
+            s.p = (s.p & ~C) | c
+        def rra(s, a):
+            v = s.bus.read(a); c = v & 1
+            v = (v >> 1) | (0x80 if s.p & C else 0)
+            s.bus.write(a, v)
+            s.p = (s.p & ~C) | c   # ADC's carry-in is the ROR carry-out
+            s._adc(v)
+        def anc(s):               # AND #imm, C = N of result
+            s.a &= s._fetch(); s._set_nz(s.a)
+            s.p = (s.p & ~C) | (1 if s.a & 0x80 else 0)
+        def alr(s):               # AND #imm then LSR A
+            s.a &= s._fetch()
+            c = s.a & 1; s.a >>= 1
+            s.p &= ~(C | N | Z); s._set_nz(s.a)
+            if c: s.p |= C
+        def arr(s):               # AND #imm then ROR A (flag law is subtle)
+            s.a &= s._fetch()
+            c = s.a & 1
+            s.a = (s.a >> 1) | (0x80 if s.p & C else 0)
+            s.p &= ~(C | N | Z | V)
+            if c: s.p |= C
+            s._set_nz(s.a)
+            # V = bit 6 xor bit 5 of the result
+            if ((s.a >> 6) ^ (s.a >> 5)) & 1:
+                s.p |= V
+        def sbx(s):               # XAA-like: (X & A) - imm -> X
+            imm = s._fetch()
+            v = (s.a & s.x) - imm
+            c = 1 if v >= 0 else 0
+            s.x = v & 0xFF
+            s._set_nz(s.x)
+            s.p = (s.p & ~C) | c
+        def shy(s, a):            # store Y & (high byte of addr + 1)
+            hi = ((s.pc - 1) & 0xFF00) >> 8
+            s.bus.write(a, s.y & (hi + 1))
+        def shx(s, a):
+            hi = ((s.pc - 1) & 0xFF00) >> 8
+            s.bus.write(a, s.x & (hi + 1))
+        def kil(s):               # JAM: halt the CPU
+            s.jammed = True
+
+        # mode tables: (opcode, cycles, mode) per family
+        def rmw_family(base, opcodes):
+            # opcodes given per mode: (code, cycles, modegetter) in column order
+            for code, cyc, mode in opcodes:
+                T[code] = (lambda s, f=base, m=mode: (f(s, m(s)), cyc)[1])
+
+        rmw_family(lax, [
+            (0xA3, 6, lambda s: s._ind_x()), (0xA7, 3, lambda s: s._zp()),
+            (0xAF, 4, lambda s: s._abs()), (0xB3, 5, lambda s: s._ind_y()),
+            (0xB7, 4, lambda s: s._zp_y()), (0xBF, 4, lambda s: s._abs_y()),
+        ])
+        rmw_family(sax, [
+            (0x83, 6, lambda s: s._ind_x()), (0x87, 3, lambda s: s._zp()),
+            (0x8F, 4, lambda s: s._abs()), (0x97, 4, lambda s: s._zp_y()),
+        ])
+        rmw_family(dcp, [
+            (0xC7, 5, lambda s: s._zp()), (0xD7, 6, lambda s: s._zp_x()),
+            (0xCF, 6, lambda s: s._abs()), (0xDF, 7, lambda s: s._abs_x()),
+            (0xDB, 7, lambda s: s._abs_y()), (0xC3, 8, lambda s: s._ind_x()),
+            (0xD3, 8, lambda s: s._ind_y()),
+        ])
+        rmw_family(isc, [
+            (0xE7, 5, lambda s: s._zp()), (0xF7, 6, lambda s: s._zp_x()),
+            (0xEF, 6, lambda s: s._abs()), (0xFF, 7, lambda s: s._abs_x()),
+            (0xFB, 7, lambda s: s._abs_y()), (0xE3, 8, lambda s: s._ind_x()),
+            (0xF3, 8, lambda s: s._ind_y()),
+        ])
+        rmw_family(slo, [
+            (0x07, 5, lambda s: s._zp()), (0x17, 6, lambda s: s._zp_x()),
+            (0x0F, 6, lambda s: s._abs()), (0x1F, 7, lambda s: s._abs_x()),
+            (0x1B, 7, lambda s: s._abs_y()), (0x03, 8, lambda s: s._ind_x()),
+            (0x13, 8, lambda s: s._ind_y()),
+        ])
+        rmw_family(sre, [
+            (0x47, 5, lambda s: s._zp()), (0x57, 6, lambda s: s._zp_x()),
+            (0x4F, 6, lambda s: s._abs()), (0x5F, 7, lambda s: s._abs_x()),
+            (0x5B, 7, lambda s: s._abs_y()), (0x43, 8, lambda s: s._ind_x()),
+            (0x53, 8, lambda s: s._ind_y()),
+        ])
+        rmw_family(rla, [
+            (0x27, 5, lambda s: s._zp()), (0x37, 6, lambda s: s._zp_x()),
+            (0x2F, 6, lambda s: s._abs()), (0x3F, 7, lambda s: s._abs_x()),
+            (0x3B, 7, lambda s: s._abs_y()), (0x23, 8, lambda s: s._ind_x()),
+            (0x33, 8, lambda s: s._ind_y()),
+        ])
+        rmw_family(rra, [
+            (0x67, 5, lambda s: s._zp()), (0x77, 6, lambda s: s._zp_x()),
+            (0x6F, 6, lambda s: s._abs()), (0x7F, 7, lambda s: s._abs_x()),
+            (0x7B, 7, lambda s: s._abs_y()), (0x63, 8, lambda s: s._ind_x()),
+            (0x73, 8, lambda s: s._ind_y()),
+        ])
+
+        # illegal NOPs with operands
+        for code in (0x80, 0x82, 0x89, 0xC2, 0xE2):
+            add(code, 2, nop_imm)
+        for code in (0x04, 0x44, 0x64):
+            add(code, 3, nop_zp)
+        for code in (0x14, 0x34, 0x54, 0x74, 0xD4, 0xF4):
+            add(code, 4, nop_zpx)
+        add(0x0C, 4, nop_abs)
+        for code in (0x1C, 0x3C, 0x5C, 0x7C, 0xDC, 0xFC):
+            add(code, 4, nop_absx)
+
+        # EB = SBC #imm alias
+        add(0xEB, 2, sbc_imm)
+
+        # immediate flag-ops
+        add(0x0B, 2, anc); add(0x2B, 2, anc)
+        add(0x4B, 2, alr); add(0x6B, 2, arr)
+        add(0xCB, 2, sbx)
+
+        # unstable stores (approximation: common 6540/MOS behaviour)
+        rmw_family(shy, [(0x9C, 5, lambda s: s._abs_x())])
+        rmw_family(shx, [(0x9E, 5, lambda s: s._abs_y())])
+
+        # LAS / LXA / XAA / SHA / SHS: chip-dependent; approximate with the
+        # commonly accepted forms, flagged for the conformance stage.
+        def las(s):                       # LAS abs,y: A=X=SP = mem & SP
+            a = s._abs_y(); v = s.bus.read(a)
+            s.sp = v & s.sp; s.a = s.x = s.sp; s._set_nz(s.a)
+        def lxa(s):                       # LXA #imm: A=X = imm & {A|0xEE} approx
+            imm = s._fetch(); v = imm & (s.a | 0xEE)
+            s.a = s.x = v; s._set_nz(v)
+        def xaa(s):                       # XAA #imm: A = X & imm (unstable)
+            imm = s._fetch(); s.a = s.x & imm; s._set_nz(s.a)
+        add(0xBB, 4, las)
+        add(0xAB, 2, lxa)
+        add(0x8B, 2, xaa)
+        rmw_family(lambda s, a: s.bus.write(a, s.a & s.x),
+                   [(0x93, 6, lambda s: s._ind_y()),   # SHA (zp),y
+                    (0x9F, 5, lambda s: s._abs_y())])  # SHA abs,y
+        def shs(s):                       # SHS abs,y: SP=A&X, store A&X&(hi+1)
+            a = s._abs_y()
+            hi = ((s.pc - 1) & 0xFF00) >> 8
+            s.sp = s.a & s.x
+            s.bus.write(a, s.a & s.x & (hi + 1))
+        add(0x9B, 5, shs)
+
+        # KIL / JAM column
+        for code in (0x02, 0x12, 0x22, 0x32, 0x42, 0x52, 0x62, 0x72,
+                     0x92, 0xB2, 0xD2, 0xF2):
+            add(code, 2, kil)
 
         return T
 
