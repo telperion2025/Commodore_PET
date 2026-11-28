@@ -160,3 +160,39 @@ def load_pet8032_roms(roms_dir):
     with open(char_path, "rb") as f:
         char = f.read()
     return img, char
+
+
+# SuperPET / MMF 9000: 8032 plus the Waterloo add-on boards (6809 CPU, 6551
+# ACIA, 64K RAM). The Waterloo ROM set lives in the 6809's 64K address space
+# at the addresses their names carry [C per VICE manual + Fachat's SuperPET
+# page]. 6502-mode boot is a standard 8032. The 6809 core is its own stage;
+# this loader only stages the ROM image.
+SUPERPET_WATERLOO = [
+    ("waterloo-a000.901898-01.bin", 0xA000),
+    ("waterloo-b000.901898-02.bin", 0xB000),
+    ("waterloo-c000.901898-03.bin", 0xC000),
+    ("waterloo-d000.901898-04.bin", 0xD000),
+    ("waterloo-e000.901897-01.bin", 0xE000),
+    ("waterloo-f000.901898-05.bin", 0xF000),
+]
+
+
+def load_superpet_roms(roms_dir):
+    """Assemble the Waterloo ROM set into a 64K 6809-space image.
+    Returns (image_64k, char_rom_4k) or None when the files are absent."""
+    img = bytearray([0xFF]) * 0x10000
+    for fname, off in SUPERPET_WATERLOO:
+        path = os.path.join(roms_dir, fname)
+        if not os.path.exists(path):
+            return None
+        with open(path, "rb") as f:
+            data = f.read()
+        for i, b in enumerate(data):
+            if off + i < len(img):
+                img[off + i] = b
+    char_path = os.path.join(roms_dir, "characters.901640-01.bin")
+    if not os.path.exists(char_path):
+        return None
+    with open(char_path, "rb") as f:
+        char = f.read()
+    return img, char

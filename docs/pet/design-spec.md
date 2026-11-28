@@ -14,8 +14,10 @@
 | A | **PET 2001** (incl. 2001-N / "dynamic RAM" retrofit) | 1977 | 4/8K RAM, chiclet keyboard, BASIC 1, 1K screen RAM, discrete-ish I/O, no CRTC-programmable modes |
 | B | **PET 4032** | 1980 | 32K, full-stroke keyboard, BASIC 2, reworked VIA/PIA I/O board, universal-graphics option out of scope initially |
 | C | **PET 8032** | 1980-81 | BASIC 4, 80-column CRTC mode, 12" monitor; the software-rich target |
+| D | **PET 8096** | 1981 | 8032 + 64K expansion board; write-only control register at $FFF0 (bit7 enable, bit6 I/O peek-through $E800-$EFFF, bit5 screen peek-through $8000-$8FFF, bits3/2 16K-block select for the $C000/$8000 windows, bits1/0 write-protect) [C per Fachat 8x96 page]. Boot law verified: the ROM never enables banking at power-up, so 8096 boots as an exact 8032 |
+| E | **SuperPET / MMF 9000** | 1981 | 8032 + Waterloo boards: second 6809 CPU, 6551 ACIA, 64K RAM in the $9xxx space (bank reg in $EFE0-$EFFF), Waterloo ROM set. 6502-mode boot is a stock 8032; the 6809 core is its own stage (in-house 68000/68008 experience from the QL applies) |
 
-Family facts marked per-machine where they diverge; anything common is stated once. The 2001-N retrofit and 8096/SuperPET are deferred, not rejected.
+Family facts marked per-machine where they diverge; anything common is stated once. The 2001-N retrofit and the 8296 remain deferred (the 8296's redesigned board and user-jumper ROM switching share the 8096 banking law and can follow it).
 
 ## 2. Hardware inventory
 

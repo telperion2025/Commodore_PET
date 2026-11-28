@@ -40,3 +40,20 @@ Place files under `roms/` locally. md5s recorded 2026-11-28.
 - **4032 (BASIC 4, 40-col)**: `*** COMMODORE BASIC 4.0 ***` / ` 31743 BYTES FREE` / `READY.` ✓
 - **8032 (BASIC 4, 80-col)**: `*** COMMODORE BASIC 4.0 ***` / ` 31743 BYTES FREE` / `READY.` ✓
 (7167 = 8K − 1K screen − 1; 31743 = 32K − 1K screen − 1 — authentic power-up figures.)
+
+## PET 8096 expansion (uses the 8032 BASIC 4 set; banking needs no extra ROM)
+
+## SuperPET / MMF 9000 (Waterloo set, zimmers SuperPET/ directory)
+| File | md5 | size |
+|---|---|---|
+| waterloo-a000.901898-01.bin | 6eb1c1bfa6ce1444737794432966dfcc | 4K |
+| waterloo-b000.901898-02.bin | 537498d75ecf761d4991f9ebd85129ca | 4K |
+| waterloo-c000.901898-03.bin | 3e8dd04902dc9fee172084698f84695f | 4K |
+| waterloo-d000.901898-04.bin | 80f4d2351ee19673820989919c7c1e9b | 4K |
+| waterloo-e000.901897-01.bin | a740ff5d0d1132ab18cfc1974fca908d | 2K |
+| waterloo-f000.901898-05.bin | 049e2d26fde71a741f6075ecbf0a432d | 4K |
+| characters.901640-01.bin | dd30641d9e6a221edd725d1e529dcbdb | 4K |
+
+## Boot status with these ROMs (2026-11-29 update)
+- **8096 (Rung D)**: boots as BASIC 4.0 to `READY.` with banking never enabled by the ROM; all banking laws verified bus-level (block select, write-protect, screen/I-O peek-through, $FFF0 write-only) ✓
+- **SuperPET (Rung E)**: Waterloo ROM set staged via `load_superpet_roms()` (64K 6809-space image); 6809 core is the next stage.

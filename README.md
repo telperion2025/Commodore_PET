@@ -15,7 +15,9 @@ Written in Python (stdlib-only core, headless conformance mode, Tkinter frontend
 | Spec | Design specification | ✅ `docs/pet/design-spec.md` |
 | S0 | Curation of reference material | ✅ `resources/pet.md` (this commit) |
 | S1 | 6502 core + real-ROM boot | ✅ 2001 / 3032 / 4032 / 8032 all reach `READY.` (roms/ supplied locally, see docs/pet/rom-manifest.md) |
-| S2+ | Editor, cassette, 4032, 8032, IEEE-488 disk, GUI | not started |
+| S2+ | Editor, cassette, keyboard, IEEE-488 disk, GUI | not started |
+| Rung D | PET 8096 expansion board (64K, $FFF0 control register) | ✅ bus law + boot verified (tests/test_8096.py) |
+| Rung E | SuperPET / MMF 9000 (6809 + Waterloo ROMs) | ROMs staged (docs/pet/rom-manifest.md); 6809 core = next stage |
 
 Acceptance target for S1: real ROM cold-boots to `*** COMMODORE BASIC ***` / `READY.` and `PRINT 9` answers ` 9`.
 
