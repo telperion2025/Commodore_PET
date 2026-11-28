@@ -14,7 +14,7 @@ Written in Python (stdlib-only core, headless conformance mode, Tkinter frontend
 |---|---|---|
 | Spec | Design specification | ✅ `docs/pet/design-spec.md` |
 | S0 | Curation of reference material | ✅ `resources/pet.md` (this commit) |
-| S1 | 6502 core + PET 2001 boot | not started |
+| S1 | 6502 core + real-ROM boot | ✅ 2001 / 3032 / 4032 / 8032 all reach `READY.` (roms/ supplied locally, see docs/pet/rom-manifest.md) |
 | S2+ | Editor, cassette, 4032, 8032, IEEE-488 disk, GUI | not started |
 
 Acceptance target for S1: real ROM cold-boots to `*** COMMODORE BASIC ***` / `READY.` and `PRINT 9` answers ` 9`.

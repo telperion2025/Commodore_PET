@@ -40,22 +40,24 @@ class Machine2001:
     def screen_text(self):
         rows = []
         scr = self.bus.screen
-        cols = len(scr) // 25 if len(scr) >= 25 else 40
-        if cols < 40:
-            cols = 40
+        # 1K screen = 40 columns x 25 rows; 2K screen = 80 columns x 25 rows
+        cols = 80 if len(scr) >= 2048 else 40
         for r in range(25):
             line = []
             for c in range(cols):
                 idx = r * cols + c
                 if idx >= len(scr):
                     break
-                # PET screen codes are ASCII for 0x20-0x7F; 0x00-0x1F are the
-                # graphics glyphs (NOT shifted letters), bit 7 = reverse video.
+                # PET screen-code law (BASIC 1..4): 0x00-0x1F are the
+                # shifted-letter set (@A-Z[\]^_), 0x20-0x5F is ASCII,
+                # 0x60-0x7F are the graphics glyphs. Bit 7 = reverse video.
+                # [C verified empirically 2026-11-28: the real BASIC 1 ROM
+                # writes "COMMODORE" as codes 0x03..0x0F.]
                 code = scr[idx] & 0x7F
-                if 0x20 <= code < 0x7F:
+                if 0x20 <= code < 0x60:
                     ch = chr(code)
-                elif code == 0x7F:
-                    ch = "█"
+                elif code < 0x20:
+                    ch = chr(code + 64)
                 else:
                     ch = "·"  # graphics glyph placeholder
                 line.append(ch)

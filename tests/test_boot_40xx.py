@@ -20,7 +20,7 @@ class Test4032Boot(unittest.TestCase):
         img, char = res
         bus = Bus40xx(img, char, screen_bytes=1024, ram_size=32768)
         m = Machine(bus)
-        m.run(300000)
+        m.run(20000000)
         text = m.screen_text()
         self.assertTrue("READY" in text or "COMMODORE" in text)
 
@@ -36,7 +36,7 @@ class Test8032Boot(unittest.TestCase):
         img, char = res
         bus = Bus40xx(img, char, screen_bytes=2048, ram_size=32768)
         m = Machine(bus)
-        m.run(300000)
+        m.run(20000000)
         text = m.screen_text()
         self.assertTrue("READY" in text or "COMMODORE" in text)
 
