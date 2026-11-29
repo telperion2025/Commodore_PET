@@ -15,7 +15,7 @@
 | B | **PET 4032** | 1980 | 32K, full-stroke keyboard, BASIC 2, reworked VIA/PIA I/O board, universal-graphics option out of scope initially |
 | C | **PET 8032** | 1980-81 | BASIC 4, 80-column CRTC mode, 12" monitor; the software-rich target |
 | D | **PET 8096** | 1981 | 8032 + 64K expansion board; write-only control register at $FFF0 (bit7 enable, bit6 I/O peek-through $E800-$EFFF, bit5 screen peek-through $8000-$8FFF, bits3/2 16K-block select for the $C000/$8000 windows, bits1/0 write-protect) [C per Fachat 8x96 page]. Boot law verified: the ROM never enables banking at power-up, so 8096 boots as an exact 8032 |
-| E | **SuperPET / MMF 9000** | 1981 | 8032 + Waterloo boards: second 6809 CPU, 6551 ACIA, 64K RAM in the $9xxx space (bank reg in $EFE0-$EFFF), Waterloo ROM set. 6502-mode boot is a stock 8032; the 6809 core is its own stage (in-house 68000/68008 experience from the QL applies) |
+| E | **SuperPET / MMF 9000** | 1981 | 8032 + Waterloo boards: second 6809 CPU, 6551 ACIA, 64K RAM in the $9xxx space (bank reg in $EFE0-$EFFF), Waterloo ROM set. 6502-mode boot is a stock 8032; the 6809 core is its own stage (in-house 68000/68008 experience from the QL applies). **MC6809 core implemented** (`pet6809/core.py`): full documented instruction set, both prefix pages, complete indexed-postbyte grammar, interrupt sequences [C] |
 
 Family facts marked per-machine where they diverge; anything common is stated once. The 2001-N retrofit and the 8296 remain deferred (the 8296's redesigned board and user-jumper ROM switching share the 8096 banking law and can follow it).
 
@@ -26,6 +26,13 @@ Family facts marked per-machine where they diverge; anything common is stated on
 - **From-scratch, table-driven core in the TRS-80 z80 style**: documented opcodes first, then the undocumented "illegal" opcodes — PET software, like all 6502-era code, leans on them.
 - Validation oracle: **Klaus Dormann 6502 functional test suite** (public domain, the ZEXDOC analogue) plus the 6502 decimal-mode and cycle-count suites; run headless with checkpoints because full passes take hours in pure Python.
 - Confirmed house lesson applied from day one: 16-bit load/store helpers must write both bytes through the 8-bit bus (the `LD (nn),HL` TRS-80/Ace bug class).
+
+### 2.1b CPU — Motorola MC6809 (Rung E, SuperPET) [C core / S bus]
+- From-scratch, table-driven core in `pet6809/core.py`, same doctrine as the 6502 core: bus-agnostic, stdlib-only, headless-testable. Full documented instruction set: both prefix pages ($10/$11), long branches, EXG/TFR with the width-conversion law (8→16 duplicates the byte, 16→8 keeps the low byte), PSHS/PULS/PSHU/PULU, LEA, CWAI/SYNC wait states, SWI/SWI2/SWI3, IRQ/FIRQ/NMI sequences (full 12-byte frame with E, 3-byte FIRQ frame), MUL/DAA/SEX/ABX.
+- Indexed postbyte grammar [C], validated against the Dragon32 oracle tests: bit7=0 → 5-bit signed offset (bits 4-0) against RR (bits 6-5); bit7=1 → RR (bits 6-5), indirect (bit 4), mode (bits 3-0): 0 ,R+ · 1 ,R++ · 2 ,-R · 3 ,--R · 4 ,R · 5 B,R · 6 A,R · 7 illegal · 8 n8,R · 9 n16,R · A illegal · B D,R · C n8,PCR · D n16,PCR · E illegal · F [n16] extended indirect.
+- Validation oracle: the MC6809 package in telperion2025/Dragon32 (behavioural cross-check only; it is third-party GPL code, Jens Diemer's DragonPy/MC6809 based on XRoar, and is deliberately not vendored into this repo). A 6809 functional-test-suite gate (the Dormann-suite analogue) is a TBD curation item.
+- Cycle counts [TBD]: approximate, from the programming card; not a bus-accurate model (same law as the 6502 core).
+- Remaining for Rung E: SuperPET 6809 memory map (bank reg $EFE0-$EFFF), 6551 ACIA, Waterloo ROM boot acceptance.
 
 ### 2.2 Video — MOS 6545 CRTC [S]
 - Character cell display, screen RAM on the CPU bus, character generator ROM (2K, with PET's lower/upper-case + graphics glyph set).

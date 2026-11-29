@@ -6,7 +6,7 @@ A from-scratch emulator of the Commodore PET family, following the whole-family 
 - **Rung B** — PET 4032 (BASIC 2, full-stroke keyboard)
 - **Rung C** — PET 8032 (BASIC 4, 80-column CRTC)
 
-Written in Python (stdlib-only core, headless conformance mode, Tkinter frontend), per the Pre-1990 Emulation Campaign doctrine: spec before code, [C]/[S]/[TBD] confidence marks, macOS/Linux targets, user-supplied md5-verified ROMs (never committed to this repo).
+Written in Python (stdlib-only core, headless conformance mode, Tkinter frontend), per the Pre-1990 Emulation Campaign doctrine: spec before code, [C]/[S]/[TBD] confidence marks, macOS/Linux targets, ROMs covered by the repo ROM policy (fingerprints in `docs/pet/rom-manifest.md`).
 
 ## Status
 
@@ -17,7 +17,7 @@ Written in Python (stdlib-only core, headless conformance mode, Tkinter frontend
 | S1 | 6502 core + real-ROM boot | ✅ 2001 / 3032 / 4032 / 8032 all reach `READY.` (roms/ supplied locally, see docs/pet/rom-manifest.md) |
 | S2+ | Editor, cassette, keyboard, IEEE-488 disk, GUI | not started |
 | Rung D | PET 8096 expansion board (64K, $FFF0 control register) | ✅ bus law + boot verified (tests/test_8096.py) |
-| Rung E | SuperPET / MMF 9000 (6809 + Waterloo ROMs) | ROMs staged (docs/pet/rom-manifest.md); 6809 core = next stage |
+| Rung E | SuperPET / MMF 9000 (6809 + Waterloo ROMs) | From-scratch MC6809 core done (`pet6809/`, 81 unit tests in `tests/test_core_6809.py`); Waterloo ROM boot = next stage |
 
 Acceptance target for S1: real ROM cold-boots to `*** COMMODORE BASIC ***` / `READY.` and `PRINT 9` answers ` 9`.
 
@@ -26,11 +26,14 @@ Acceptance target for S1: real ROM cold-boots to `*** COMMODORE BASIC ***` / `RE
 ```
 docs/pet/design-spec.md   # design spec (the ladder, stages, TBD ledger)
 resources/pet.md          # curated manuals / ROMs / disassemblies / disk-image references
+pet6502/                  # from-scratch MOS 6502 core (bus-agnostic)
+pet6809/                  # from-scratch MC6809 core (SuperPET Rung E)
+roms/                     # committed development ROMs (see ROM policy)
 ```
 
 ## Reference oracle
 
-[VICE](https://vice-emu.sourceforge.io/) is used as a *reference implementation to read*, never wrapped. The 6502 core is validated against the Klaus Dormann functional test suite (see `resources/pet.md`).
+[VICE](https://vice-emu.sourceforge.io/) is used as a *reference implementation to read*, never wrapped. The 6502 core is validated against the Klaus Dormann functional test suite (see `resources/pet.md`). The MC6809 core (SuperPET Rung E) is cross-checked against the MC6809 package in [telperion2025/Dragon32](https://github.com/telperion2025/Dragon32), which is used as a behavioural oracle only: it is third-party GPL code (Jens Diemer's DragonPy/MC6809, based on XRoar) and is deliberately **not** vendored here, keeping this repo's from-scratch doctrine intact.
 
 ## Copyright law
 
