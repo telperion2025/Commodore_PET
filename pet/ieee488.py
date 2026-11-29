@@ -1,29 +1,260 @@
-"""IEEE-488 bus abstraction (minimal).
+"""IEEE-488 virtual drive (S6) for the PET/SuperPET machines.
 
-Full device emulation (4040-class drive, container format) is S6. This module
-provides the bus-facing interface and a virtual drive stub so the rest of the
-emulator can be wired without blocking on the disk protocol.
+Protocol ground truth was extracted by single-stepping the real Waterloo
+microMonitor ROM (see docs/pet/design-spec.md, S6):
+
+* Controller data OUT: PIA2 ORB ($E822) carries the *inverted* byte
+  (the ROM computes $FF - byte), gated by CRB bit2.
+* Controller DAV OUT: PIA2 CB2 = CRB bit3 (falling edge = data valid,
+  rising edge = data released / byte accepted handshake completes).
+* Controller NRFD OUT: VIA PB bit1 (1 = ready). Controller ATN OUT:
+  VIA PB bit2 (0 = asserted).
+* Device -> controller data: PIA2 ORA pins ($E820); the ROM receives with
+  SUBB $E820, i.e. the bus carries the inverted byte here too.
+* Device handshakes IN to the controller: VIA PB bit0 = NDAC,
+  bit6 = NRFD, bit7 = DAV (all active-low, open-collector).
+* Controller NDAC OUT: PIA2 CA2 = CRA bit3.
+* Presence law: after asserting ATN the controller requires NDAC or NRFD
+  LOW ("Device not present" otherwise), then waits NRFD HIGH before
+  asserting DAV, and NDAC HIGH after DAV to complete each byte.
+
+The device below is synchronous: it reacts to controller register writes
+immediately and presents its line states on the next port read, using
+small poll counters so the controller's polling loops observe proper
+NRFD busy/ready transitions per byte.
 """
 
-class VirtualDrive:
-    def __init__(self):
-        self.image = None
-        self.mounted = False
 
-    def mount(self, image_bytes):
-        self.image = image_bytes
+LISTEN = 0x20
+TALK = 0x40
+UNLISTEN = 0x3F
+UNTALK = 0x5F
+
+
+class VirtualDrive:
+    """A named file directory served over the IEEE bus (device 8)."""
+
+    def __init__(self, files=None):
+        self.files = {}
+        for k, v in (files or {}).items():
+            self.mount_file(k, v)  # name -> bytes
+        self.mounted = True
+
+    def mount_file(self, name, data):
+        key = name.encode() if isinstance(name, str) else name
+        self.files[key] = bytes(data)
         self.mounted = True
 
     def unmount(self):
-        self.image = None
+        self.files = {}
         self.mounted = False
 
+    def lookup(self, spec):
+        """Parse an IEEE file spec like '1:\\xffsetup,PRG' -> 'setup'."""
+        for name in spec.split(b"\x00"):
+            s = name
+            # strip a drive prefix like '1:' or '0:'
+            if b":" in s:
+                s = s.split(b":", 1)[1]
+            # strip padding bytes
+            s = s.strip(b"\xff\x00 ")
+            # strip a ',TYPE' suffix
+            if b"," in s:
+                s = s.split(b",", 1)[0]
+            s = s.strip(b"\x00\xff ")
+            if s in self.files:
+                return self.files[s]
+        return None
 
-class IEEE488Bus:
-    def __init__(self):
-        self.drives = [VirtualDrive(), VirtualDrive()]
-        self.ready = False
 
-    def sample_ready(self):
-        # No drive ready by default -> diskless boot path
-        return self.ready
+class IEEE488Device:
+    """Device 8 on the IEEE-488 bus: listener + talker state machine.
+
+    Wired by the host bus (pet/bus_2001.py) via io_read/io_write hooks.
+    """
+
+    def __init__(self, drive=None):
+        self.drive = drive or VirtualDrive()
+        # line state seen from the controller (driven by us, active-low)
+        self.nrfd_low = 0     # poll counter: hold NRFD low (busy)
+        self.ndac_low = 0     # poll counter: hold NDAC low (not accepted)
+        self.dav_low = False  # talker: we assert DAV while data is valid
+        self.data_pins = 0xFF  # inverted data we drive on PIA2 ORA pins
+        # controller state observed from register writes
+        self.ctl_orb = 0xFF   # PIA2 ORB (inverted controller data out)
+        self.ctl_crb = 0x04
+        self.ctl_cra = 0x04
+        self.ctl_atn = False
+        self.ctl_nrfd_out = True   # VIA PB bit1
+        # protocol state
+        self.listening = False
+        self.talking = False
+        self.atn_command = False    # last byte went under ATN
+        self.name_buf = bytearray()
+        self.talk_queue = None
+        self.talk_pos = 0
+        self.talk_started = False
+        # observability for tests
+        self.log = []
+        self.rx_bytes = []      # bytes we received (listener role)
+        self.tx_count = 0       # bytes handed to controller (talker role)
+
+    # ---- host bus hooks ----------------------------------------------
+
+    def io_read(self, offset, data):
+        """Bus calls this on every I/O read; returns patched data."""
+        if offset & 0x40 and (offset & 0x0F) == 0:
+            # VIA port B: overlay device-driven bits NDAC/NRFD/DAV
+            if self.nrfd_low > 0:
+                self.nrfd_low -= 1
+                data &= ~0x40
+            if self.ndac_low > 0:
+                self.ndac_low -= 1
+                data &= ~0x01
+            if self.dav_low:
+                data &= ~0x80
+        if offset & 0x20 and (offset & 3) == 0:
+            # PIA2 ORA pins: we drive the (inverted) byte while talking
+            data = self.data_pins
+        return data
+
+    def io_write(self, offset, value):
+        """Bus calls this after every I/O write."""
+        if offset & 0x40 and (offset & 0x0F) == 0:
+            was_atn = self.ctl_atn
+            self.ctl_atn = not (value & 0x04)
+            self.ctl_nrfd_out = bool(value & 0x02)
+            if self.ctl_atn and not was_atn:
+                self._atn_asserted()
+            elif not self.ctl_atn and was_atn:
+                self._atn_released()
+            if self.talking:
+                self._talk_pump()
+        if offset & 0x20:
+            reg = offset & 3
+            if reg == 2 and (self.ctl_crb & 0x04):
+                self.ctl_orb = value
+            elif reg == 3:
+                was = self.ctl_crb
+                self.ctl_crb = value
+                if (was & 0x08) and not (value & 0x08):
+                    self._dav_asserted()
+                elif not (was & 0x08) and (value & 0x08):
+                    self._dav_released()
+            elif reg == 1:
+                was = self.ctl_cra
+                self.ctl_cra = value
+                ndac_out = not (value & 0x08)
+                if self.talking and not ndac_out and not self.talk_started:
+                    self._talk_maybe_start()
+                if self.talking and was is not None:
+                    self._talk_pump()
+
+    def tick(self):
+        pass
+
+    # ---- listener role (controller -> device) -------------------------
+
+    def _atn_asserted(self):
+        self.log.append("ATN+")
+        self.nrfd_low = 250   # respond to ATN: busy while decoding
+        self.ndac_low = 0
+        # a fresh ATN command sequence cancels previous roles
+        self.listening = False
+        self.talking = False
+
+    def _atn_released(self):
+        self.log.append("ATN-")
+        if self.talk_started:
+            return
+        # a TALK sec received under ATN starts the talker once ATN drops
+        self._talk_maybe_start()
+
+    def _dav_asserted(self):
+        byte = (~self.ctl_orb) & 0xFF
+        self.rx_bytes.append(byte)
+        self.ndac_low = 40    # pulse NDAC low, then release (accepted)
+        self.nrfd_low = 250   # busy processing the byte
+        if self.ctl_atn:
+            self._decode_atn_byte(byte)
+        elif self.listening:
+            self.name_buf.append(byte)
+            self.log.append("RCV %02x %s" % (byte, chr(byte) if 32 <= byte < 127 else ""))
+
+    def _dav_released(self):
+        self.nrfd_low = 250   # busy, then ready for the next byte
+
+    def _decode_atn_byte(self, b):
+        if b == UNLISTEN:
+            self.listening = False
+            self.log.append("UNLISTEN")
+            self._serve_request()
+        elif b == UNTALK:
+            self.talking = False
+            self.log.append("UNTALK")
+        elif (b & 0xE0) == LISTEN and (b & 0x1F) == 8:
+            self.listening = True
+            self.name_buf = bytearray()
+            self.log.append("LISTEN 8")
+        elif (b & 0xE0) == TALK and (b & 0x1F) == 8:
+            self.talking = True
+            self.log.append("TALK 8")
+        elif (b & 0xE0) == 0x60:
+            self.log.append("SEC %02x" % b)
+        else:
+            self.log.append("ATN %02x" % b)
+
+    # ---- talker role (device -> controller) ---------------------------
+
+    def _talk_maybe_start(self):
+        if self.talking and not self.talk_started and self.talk_queue is not None \
+                and not self.ctl_atn:
+            self.talk_started = True
+            self.log.append("TALK start (%d bytes)" % len(self.talk_queue))
+
+    def _talk_pump(self):
+        """Advance the talker handshake; called on CRA/PB writes and polls.
+
+        Controller read sequence (ROM $BF00): NDAC low + NRFD high ->
+        wait our DAV low -> NRFD low, latch ~ORA -> NDAC high ->
+        wait our DAV high.
+        """
+        if not self.talk_started:
+            return
+        while True:
+            byte = None
+            if self.talk_queue is not None and self.talk_pos < len(self.talk_queue):
+                byte = self.talk_queue[self.talk_pos]
+            if byte is None:
+                if self.dav_low:
+                    self.dav_low = False
+                    self.data_pins = 0xFF
+                return
+            if self.dav_low:
+                # data is out; wait for controller NDAC release (bit3 set)
+                if self.ctl_cra & 0x08:
+                    self.dav_low = False
+                    self.data_pins = 0xFF
+                    self.talk_pos += 1
+                    self.tx_count += 1
+                    continue
+                return
+            # controller ready? NRFD released (bit1 high) and NDAC asserted
+            if self.ctl_nrfd_out and not (self.ctl_cra & 0x08):
+                self.data_pins = (~byte) & 0xFF
+                self.dav_low = True
+                continue
+            return
+
+    def _serve_request(self):
+        """Look up the received file spec in the drive, queue the bytes."""
+        spec = bytes(self.name_buf)
+        self.log.append("SPEC %r" % spec)
+        data = self.drive.lookup(spec) if self.drive.mounted else None
+        if data is None:
+            self.talk_queue = b""
+            self.log.append("FILE not found (virtual drive)")
+        else:
+            self.talk_queue = data
+            self.log.append("FILE %r (%d bytes)" % (spec, len(data)))
+        self.talk_pos = 0

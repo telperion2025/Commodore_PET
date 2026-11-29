@@ -27,6 +27,9 @@ class Bus2001(Bus):
         self.pia2 = PIA()
         self.via = VIA(readpb=self._via_pb_r)
 
+        # IEEE-488 virtual drive (S6); None keeps diskless behaviour
+        self.ieee = None
+
         # sync flag for VIA pb bit5
         self.sync = 0
 
@@ -104,6 +107,8 @@ class Bus2001(Bus):
             data &= self.pia2.read(offset & 0x03)
         if offset & 0x40:
             data &= self.via.read(offset & 0x0F)
+        if self.ieee is not None:
+            data = self.ieee.io_read(offset, data)
         return data & 0xFF
 
     def _io_write(self, addr, value):
@@ -118,6 +123,8 @@ class Bus2001(Bus):
             if (offset & 0x0F) == 0:
                 self.cassette.write((value >> 3) & 1)
                 self.cassette.motor_w((value >> 4) & 1)
+        if self.ieee is not None:
+            self.ieee.io_write(offset, value)
 
     def tick(self, cycles):
         self.via.tick(cycles)
