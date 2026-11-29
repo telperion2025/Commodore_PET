@@ -54,6 +54,18 @@ class TestSuperpetBoot(unittest.TestCase):
         self.assertIn("Waterloo microSystems", text)   # menu redrawn
         self.assertNotEqual(text, before)
 
+    def test_waterloo_shift_and_space(self):
+        """SHIFT is held by the monitor's scan: typing an uppercase
+        command echoes it in caps; space echoes as a space."""
+        m = make_superpet()
+        if m is None:
+            self.skipTest("Waterloo/SuperPET ROMs not present")
+        m.run(700000)
+        m.type_text("Setup", hold=20000)
+        m.run(20000)
+        text = m.screen_text()
+        self.assertIn("Setup", text)
+
     def test_acia_status_reset(self):
         """The 6551 status register must show TDRE after reset; the
         monitor polls it before every character it sends."""

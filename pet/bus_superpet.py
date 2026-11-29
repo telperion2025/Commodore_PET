@@ -185,6 +185,8 @@ class MachineSuperpet:
     # Unshifted business-keyboard matrix, observed empirically against the
     # Waterloo monitor's own scan (press each row/col, read the echo) [S].
     # A keypress pulls the matrix bit LOW; key_rows[row] bit col = 0.
+    # (0,5) also emits space and several positions emit Return (business
+    # keyboard has return/enter/keypad-enter); (6,3)/(6,4) are '.' keys.
     KEYMAP = {
         '1': (1, 0), '2': (0, 0), '3': (9, 1), '4': (1, 1),
         '5': (0, 1), '6': (9, 2), '7': (1, 2), '8': (0, 2),
@@ -196,11 +198,12 @@ class MachineSuperpet:
         'q': (5, 0), 'r': (4, 2), 's': (2, 1), 't': (5, 2),
         'u': (5, 3), 'v': (7, 1), 'w': (4, 1), 'x': (8, 1),
         'y': (4, 3), 'z': (7, 0),
-        '-': (0, 3), ',': (7, 3), '/': (8, 6),
+        '-': (0, 3), ',': (7, 3), '/': (8, 6), ' ': (8, 2),
         ':': (9, 5), ';': (2, 6), '@': (3, 6), '[': (5, 6),
         '\\': (4, 4), ']': (2, 4), '^': (1, 5), '_': (9, 0),
         '\r': (0, 6),
     }
+    SHIFT = (6, 6)     # held while typing gives uppercase [C, observed]
 
     def __init__(self, bus):
         self.bus = bus
@@ -240,16 +243,25 @@ class MachineSuperpet:
 
     def type_text(self, text, hold=30000, gap=8000):
         """Type an ASCII string through the keyboard matrix, as the
-        Waterloo monitor's own scan reads it.  Uppercase needs the
-        shift key [TBD]; lowercase letters, digits and Return work."""
+        Waterloo monitor's own scan reads it.  Uppercase is typed by
+        holding SHIFT (6,6); lowercase letters, digits, space and
+        Return all work."""
         for ch in text:
-            rc = self.KEYMAP.get(ch)
+            if ch.isupper():
+                key = ch.lower()
+                row_s, col_s = self.SHIFT
+                self.press(row_s, col_s)
+            else:
+                key = ch
+            rc = self.KEYMAP.get(key)
             if rc is None:
                 raise ValueError("no matrix position for %r" % ch)
             row, col = rc
             self.press(row, col)
             self.run(hold)
             self.release(row, col)
+            if ch.isupper():
+                self.release(row_s, col_s)
             self.run(gap)
 
     def screen_text(self):
