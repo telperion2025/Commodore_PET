@@ -73,6 +73,21 @@ class TestSuperpetBoot(unittest.TestCase):
         a = ACIA6551()
         self.assertEqual(a.read(1), 0x02)
 
+    def test_acia_register_map(self):
+        """6551 register map per the datasheet: 0 data, 1 status (RO),
+        2 command, 3 control.  The Waterloo monitor programs
+        command=$6B / control=$36 at boot."""
+        from pet.bus_superpet import ACIA6551
+        a = ACIA6551()
+        a.write(2, 0x6B)
+        a.write(3, 0x36)
+        a.write(1, 0xFF)          # status is read-only: ignored
+        self.assertEqual(a.read(2), 0x6B)
+        self.assertEqual(a.read(3), 0x36)
+        self.assertEqual(a.read(1), 0x02)   # status untouched
+        a.write(0, 0x41)          # transmit 'A'
+        self.assertEqual(bytes(a.tx_log), b"A")
+
 
 if __name__ == "__main__":
     unittest.main()

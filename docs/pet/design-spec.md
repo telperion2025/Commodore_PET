@@ -78,7 +78,7 @@ Same proven GUI law as the Ace/TRS-80 frontends: headless-testable controller, k
 - **S3 — Cassette.** ROM-driven SAVE → decode → LOAD round trip (empirical pulse law).
 - **S4 — Rung B (4032).** BASIC 2 boots; acceptance: boot, `PRINT 9`, tape round trip at 32K; VIA/PIA port remap verified.
 - **S5 — Rung C (8032).** BASIC 4 boots, 80-column CRTC reprogram, keyboard with the full-stroke layout.
-- **S6 — IEEE-488 disk.** Virtual 4040-class drive, container format chosen after TRS-80-style fingerprinting (D80/D64-PET dialects; [TBD] until S0 curation).
+- **S6 — IEEE-488 disk.** Virtual 4040-class drive, container format chosen after TRS-80-style fingerprinting (D80/D64-PET dialects; [TBD] until S0 curation). Observed protocol ground truth (Waterloo monitor load attempt, `setup` + Return) [C, 2026-11-29]: the 8032 side drives the bus through PIA2 ORA ($E821, command/data bytes written with CRA bit 2 set) and VIA port B ($E840 control lines; bit 2 = ATN, driven low to assert; bit 7 = NDAC, polled with `ANDB #$80` at $C160); command bytes observed include UNLISTEN ($3C); the byte-out helper sits at $BEEE (selects ORB via $E823, writes $E822). With all input lines released-high (no device) the monitor runs its own timeout and reports `Program not found` — so the S6 virtual drive must implement the listener/talker handshake (NDAC/NRFD/DAV pulls) on VIA PB bits and answer ATN command bytes; the diskless fallback needs no device model. Booting a Waterloo language needs a `disk/1` device that accepts the `disk/1. <name>` file spec.
 - **S7 — Frontend + polish.** Tkinter GUI (ROM picker per rung, tape mount/record, monitor, screenshots, state snapshots), cross-run determinism, golden boot logs.
 
 ## 5. Open TBD ledger

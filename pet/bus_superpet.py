@@ -34,10 +34,12 @@ from pet6809.core import CPU6809
 
 
 class ACIA6551:
-    """Minimal MOS 6551 ACIA (RS232).  Registers at $EFF0-$EFF3:
-    0 data, 1 status (r) / command (w), 2 control (w).  The boot monitor
-    only polls the status register; TX bytes are captured to a log for
-    debugging [S].  A full serial line is a later stage.
+    """MOS 6551 ACIA (RS232), register map per the datasheet [C]:
+    $EFF0 data (r: receive, w: transmit), $EFF1 status (read-only),
+    $EFF2 command (write), $EFF3 control (read/write).  The Waterloo
+    monitor programs command=$6B / control=$36 (2400 baud) at boot and
+    uses the line as a device, not the console; TX bytes are captured
+    to a log for debugging [S].  A full serial line is a later stage.
     """
 
     def __init__(self):
@@ -58,6 +60,8 @@ class ACIA6551:
             return 0
         if reg == 1:
             return self.status
+        if reg == 2:
+            return self.cmd
         return self.ctrl
 
     def write(self, reg, value):
@@ -67,6 +71,8 @@ class ACIA6551:
             self.tx_log.append(value)
             self.status |= 0x02
         elif reg == 1:
+            pass            # status register is read-only
+        elif reg == 2:
             self.cmd = value
         else:
             self.ctrl = value
