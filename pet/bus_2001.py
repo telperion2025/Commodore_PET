@@ -57,7 +57,13 @@ class Bus2001(Bus):
         return 0xFF
 
     def _via_pb_r(self):
-        data = 0
+        # VIA port B: bit 5 is the video sync flag; the remaining input
+        # bits are IEEE-488 control lines.  On a diskless machine those
+        # lines are released and float HIGH through the bus terminators
+        # [C, per the IEEE-488 spec / PETdoc; a low here made the Waterloo
+        # monitor's NDAC wait at $C160 hang forever].  Bits the ROM drives
+        # as outputs are masked back in by the VIA (orb & ddrb).
+        data = 0xFF & ~0x20
         data |= (self.sync & 1) << 5
         # IEEE not implemented -> 0
         return data & 0xFF

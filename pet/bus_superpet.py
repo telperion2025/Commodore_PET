@@ -182,6 +182,26 @@ class MachineSuperpet:
     ($FFFE -> $FF00) and prints its menu to the shared 8032 screen RAM.
     The 6502 side stays parked (syslatch D0); switching CPUs is [TBD]."""
 
+    # Unshifted business-keyboard matrix, observed empirically against the
+    # Waterloo monitor's own scan (press each row/col, read the echo) [S].
+    # A keypress pulls the matrix bit LOW; key_rows[row] bit col = 0.
+    KEYMAP = {
+        '1': (1, 0), '2': (0, 0), '3': (9, 1), '4': (1, 1),
+        '5': (0, 1), '6': (9, 2), '7': (1, 2), '8': (0, 2),
+        '9': (9, 3), '0': (1, 3),
+        'a': (3, 0), 'b': (6, 1), 'c': (6, 0), 'd': (3, 1),
+        'e': (5, 1), 'f': (2, 2), 'g': (3, 2), 'h': (2, 3),
+        'i': (4, 5), 'j': (3, 3), 'k': (2, 5), 'l': (3, 5),
+        'm': (8, 3), 'n': (7, 2), 'o': (5, 5), 'p': (4, 6),
+        'q': (5, 0), 'r': (4, 2), 's': (2, 1), 't': (5, 2),
+        'u': (5, 3), 'v': (7, 1), 'w': (4, 1), 'x': (8, 1),
+        'y': (4, 3), 'z': (7, 0),
+        '-': (0, 3), ',': (7, 3), '/': (8, 6),
+        ':': (9, 5), ';': (2, 6), '@': (3, 6), '[': (5, 6),
+        '\\': (4, 4), ']': (2, 4), '^': (1, 5), '_': (9, 0),
+        '\r': (0, 6),
+    }
+
     def __init__(self, bus):
         self.bus = bus
         self.cpu = CPU6809(bus)
@@ -209,6 +229,28 @@ class MachineSuperpet:
     def run(self, n):
         for _ in range(n):
             self.step()
+
+    # ---------------------------------------------------------- keyboard
+    def press(self, row, col):
+        """Hold the matrix key at (row, col) down (bit pulled low)."""
+        self.bus.b.key_rows[row] &= ~(1 << col) & 0xFF
+
+    def release(self, row, col):
+        self.bus.b.key_rows[row] |= (1 << col)
+
+    def type_text(self, text, hold=30000, gap=8000):
+        """Type an ASCII string through the keyboard matrix, as the
+        Waterloo monitor's own scan reads it.  Uppercase needs the
+        shift key [TBD]; lowercase letters, digits and Return work."""
+        for ch in text:
+            rc = self.KEYMAP.get(ch)
+            if rc is None:
+                raise ValueError("no matrix position for %r" % ch)
+            row, col = rc
+            self.press(row, col)
+            self.run(hold)
+            self.release(row, col)
+            self.run(gap)
 
     def screen_text(self):
         """Decode the 2K screen.  The SuperPET's own character ROM

@@ -36,6 +36,24 @@ class TestSuperpetBoot(unittest.TestCase):
         self.assertIn("Waterloo microSystems", text)
         self.assertIn("Select :", text)
 
+    def test_waterloo_command_typing(self):
+        """Keyboard round trip: type a command at the Select prompt through
+        the real PIA scan; the monitor must echo it, attempt the disk load
+        (disk/1) and, with no IEEE disk attached, report 'Program not
+        found' and redraw the menu."""
+        m = make_superpet()
+        if m is None:
+            self.skipTest("Waterloo/SuperPET ROMs not present")
+        m.run(700000)                    # boot to the menu
+        before = m.screen_text()
+        m.type_text("setup\r")
+        m.run(1500000)
+        text = m.screen_text()
+        self.assertIn("Loading 'disk/1. setup'", text)
+        self.assertIn("Program not found", text)
+        self.assertIn("Waterloo microSystems", text)   # menu redrawn
+        self.assertNotEqual(text, before)
+
     def test_acia_status_reset(self):
         """The 6551 status register must show TDRE after reset; the
         monitor polls it before every character it sends."""
