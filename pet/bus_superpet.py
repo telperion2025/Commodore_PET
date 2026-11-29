@@ -1,0 +1,230 @@
+"""SuperPET / MMF 9000 bus: the 6809's 64K address space.
+
+Memory-map law [S, per Andre Fachat's SuperPET page, which derives it from
+the schematics; cross-checked against the Waterloo ROM behaviour]:
+
+  $0000-$7FFF  6502 mainboard RAM (32K) - both CPUs share the map
+  $8000-$87FF  8032 screen RAM (2K)
+  $9000-$9FFF  64K dynamic RAM, banked: 16 x 4K banks, selected by the
+               write-only bank register at $EFFC-$EFFD (bits 0-3);
+               bit 0 of $EFFE-$EFFF switches $9xxx between the optional
+               4K ROM socket (1) and the dynamic RAM (0); cleared on /RES
+  $A000-$BFFF  Waterloo ROM (8K)
+  $C000-$DFFF  Waterloo ROM (8K)
+  $E000-$E7FF  Waterloo ROM (2K)
+  $E800-$EFFF  I/O: the 8032's own I/O area ($E8xx: CRTC/VIA/PIA) plus the
+               SuperPET registers:
+                 $EFF0-$EFF3  6551 ACIA
+                 $EFE0-$EFE3  6702 protection chip (dongle) [TBD]
+                 $EFF8-$EFFB  system latch (w/o):
+                                D0 CPU select: 0=6809, 1=6502
+                                D1 dynamic-RAM write-protect
+                                D3 diagnostic pin on the user port
+                 $EFFC-$EFFD  bank select (w/o), bits 0-3;
+                                bit 7 low = write-protect system latch
+                 $EFFE-$EFFF  $9xxx ROM(1)/RAM(0) select (w/o), cleared /RES
+  $F000-$FFFF  Waterloo ROM (4K, includes the 6809 vectors)
+
+The 6502-mode boot of a SuperPET is a stock 8032 (bus_40xx); this bus only
+serves the 6809 side.
+"""
+
+from pet.bus_40xx import Bus40xx
+from pet6809.core import CPU6809
+
+
+class ACIA6551:
+    """Minimal MOS 6551 ACIA (RS232).  Registers at $EFF0-$EFF3:
+    0 data, 1 status (r) / command (w), 2 control (w).  The boot monitor
+    only polls the status register; TX bytes are captured to a log for
+    debugging [S].  A full serial line is a later stage.
+    """
+
+    def __init__(self):
+        self.ctrl = 0
+        self.cmd = 0
+        self.status = 0x02   # bit1 TDRE: transmitter ready
+        self.rx = bytearray()
+        self.tx_log = bytearray()
+
+    def read(self, reg):
+        reg &= 3
+        if reg == 0:
+            if self.rx:
+                b = self.rx.pop(0)
+                if not self.rx:
+                    self.status &= ~0x08
+                return b
+            return 0
+        if reg == 1:
+            return self.status
+        return self.ctrl
+
+    def write(self, reg, value):
+        reg &= 3
+        value &= 0xFF
+        if reg == 0:
+            self.tx_log.append(value)
+            self.status |= 0x02
+        elif reg == 1:
+            self.cmd = value
+        else:
+            self.ctrl = value
+
+    def send(self, data):
+        for b in data:
+            self.rx.append(b & 0xFF)
+        self.status |= 0x08  # bit3: receive register full
+
+
+class BusSuperpet:
+    """6809-space bus.  Wraps the shared 8032 bus for RAM, screen and the
+    $E8xx I/O (keyboard PIA/VIA, CRTC), and layers the SuperPET additions
+    on top."""
+
+    def __init__(self, bus8032, waterloo_image):
+        self.b = bus8032            # Bus40xx: mainboard RAM/screen/IO
+        self.rom = waterloo_image   # 64K Waterloo image (holes 0xFF)
+        self.ram64 = bytearray(0x10000)   # 16 x 4K banks at $9xxx
+        self.bank = 0
+        self.select9 = 0            # $EFFE bit0: 0=RAM (reset state)
+        self.syslatch = 0
+        self.acia = ACIA6551()
+        # optional 4K ROM socket at $9xxx (not part of the Waterloo set)
+        self.rom9 = None
+
+    # ---------------------------------------------------------------- state
+    @property
+    def screen(self):
+        return self.b.screen
+
+    @property
+    def ram(self):
+        return self.b.ram
+
+    # ------------------------------------------------------------------ I/O
+    def _superpet_io_read(self, addr):
+        if 0xEFE0 <= addr <= 0xEFE3:
+            # 6702 protection chip: undocumented [TBD].  Return 0xFF;
+            # if a Waterloo ROM checks it, this is the knob to adjust.
+            return 0xFF
+        if 0xEFF0 <= addr <= 0xEFF3:
+            return self.acia.read(addr - 0xEFF0)
+        if 0xEFF8 <= addr <= 0xEFFB:
+            return 0xFF   # system latch: write-only
+        if 0xEFFC <= addr <= 0xEFFD:
+            return 0xFF   # bank select: write-only
+        if 0xEFFE <= addr <= 0xEFFF:
+            return 0xFF   # $9xxx select: write-only
+        return 0xFF
+
+    def _superpet_io_write(self, addr, value):
+        if 0xEFE0 <= addr <= 0xEFE3:
+            return          # 6702: ignore [TBD]
+        if 0xEFF0 <= addr <= 0xEFF3:
+            self.acia.write(addr - 0xEFF0, value)
+            return
+        if 0xEFF8 <= addr <= 0xEFFB:
+            # D0=1 would power up the 6502: modelled as a flag only [TBD]
+            self.syslatch = value
+            return
+        if 0xEFFC <= addr <= 0xEFFD:
+            self.bank = value & 0x0F
+            return
+        if 0xEFFE <= addr <= 0xEFFF:
+            self.select9 = value & 0x01
+            return
+
+    # -------------------------------------------------------------- traffic
+    def read(self, addr):
+        addr &= 0xFFFF
+        b = self.b
+        if addr < 0x9000:
+            # mainboard RAM, screen RAM (delegate to the shared 8032 bus;
+            # its read also covers the 0x8800-0x8FFF screen mirror as 0xFF)
+            return b.read(addr)
+        if addr < 0xA000:
+            # $9xxx: optional ROM socket or banked 64K RAM
+            if self.select9:
+                if self.rom9:
+                    return self.rom9[addr - 0x9000]
+                return 0xFF
+            return self.ram64[(self.bank << 12) | (addr - 0x9000)]
+        if 0xE800 <= addr <= 0xEFFF:
+            if addr >= 0xEFE0:
+                return self._superpet_io_read(addr)
+            return b.read(addr)   # 8032 I/O: CRTC/VIA/PIA
+        return self.rom[addr]
+
+    def write(self, addr, value):
+        addr &= 0xFFFF
+        value &= 0xFF
+        b = self.b
+        if addr < 0x9000:
+            b.write(addr, value)
+            return
+        if addr < 0xA000:
+            if self.select9:
+                return   # ROM socket: not writable
+            self.ram64[(self.bank << 12) | (addr - 0x9000)] = value
+            return
+        if 0xE800 <= addr <= 0xEFFF:
+            if addr >= 0xEFE0:
+                self._superpet_io_write(addr, value)
+                return
+            b.write(addr, value)
+            return
+        # Waterloo ROM area: not writable
+
+
+class MachineSuperpet:
+    """SuperPET in 6809 mode: Waterloo ROM boots from the 6809 reset vector
+    ($FFFE -> $FF00) and prints its menu to the shared 8032 screen RAM.
+    The 6502 side stays parked (syslatch D0); switching CPUs is [TBD]."""
+
+    def __init__(self, bus):
+        self.bus = bus
+        self.cpu = CPU6809(bus)
+        self.cpu.reset()
+        self.steps = 0
+        b = self.bus.b
+        b.sync = 1
+        if hasattr(b.pia1, "cb1_w"):
+            b.pia1.cb1_w(1)
+
+    def step(self):
+        self.cpu.step()
+        b = self.bus.b
+        b.tick(2)
+        # video sync toggle (60Hz cadence, same law as Machine2001): the
+        # Waterloo monitor's idle loop SYNCs waiting for this interrupt
+        if self.steps % 1000 == 999:
+            b.sync ^= 1
+            if hasattr(b.pia1, "cb1_w"):
+                b.pia1.cb1_w(b.sync)
+        pia_irq = b.pia1.irq() if hasattr(b.pia1, "irq") else False
+        self.cpu.irq_line = pia_irq or b.via.irq()
+        self.steps += 1
+
+    def run(self, n):
+        for _ in range(n):
+            self.step()
+
+    def screen_text(self):
+        """Decode the 2K screen.  The SuperPET's own character ROM
+        (characters.901640-01) is ASCII-ordered, so the Waterloo monitor
+        writes plain ASCII bytes into screen RAM."""
+        rows = []
+        scr = self.bus.screen
+        cols = 80
+        for r in range(25):
+            line = []
+            for c in range(cols):
+                idx = r * cols + c
+                if idx >= len(scr):
+                    break
+                ch = scr[idx] & 0x7F
+                line.append(chr(ch) if 0x20 <= ch < 0x7F else
+                            ("\x00" if ch == 0 else " "))
+            rows.append(''.join(line).replace("\x00", "").rstrip())
+        return '\n'.join(rows)

@@ -238,6 +238,31 @@ class TestALU(unittest.TestCase):
         self.assertEqual(cpu.d, 0x0000)
         self.assertTrue(cpu.cc & C)
 
+    def test_cmpa_leaves_operand(self):
+        cpu = make([0x81, 0x05])  # CMPA #$05
+        cpu.a = 0x05
+        cpu.step()
+        self.assertEqual(cpu.a, 0x05)
+        self.assertTrue(cpu.cc & Z)
+        self.assertFalse(cpu.cc & C)
+
+    def test_cmpa_dir_borrow(self):
+        cpu = make([0x91, 0x30])  # CMPA $30 (DP=0)
+        cpu.a = 0x02
+        cpu.bus.ram[0x30] = 0x05
+        cpu.step()
+        self.assertEqual(cpu.a, 0x02)
+        self.assertTrue(cpu.cc & C)  # 2 < 5: borrow
+        self.assertFalse(cpu.cc & Z)
+
+    def test_cmpb(self):
+        cpu = make([0xC1, 0x01])  # CMPB #$01
+        cpu.b = 0xFF
+        cpu.step()
+        self.assertEqual(cpu.b, 0xFF)
+        self.assertFalse(cpu.cc & Z)
+        self.assertFalse(cpu.cc & C)
+
     def test_cmpx(self):
         cpu = make([0x8C, 0x12, 0x34])
         cpu.x = 0x1234
@@ -385,7 +410,7 @@ class TestBranches(unittest.TestCase):
         cpu.s = 0x8000
         cpu.step()
         self.assertEqual(cpu.pc, 0x2000)
-        hi = cpu.bus.read(0x8000)
+        hi = cpu.bus.read(0x7FFE)
         lo = cpu.bus.read(0x7FFF)
         self.assertEqual((hi << 8) | lo, 0x1003)
 
@@ -419,14 +444,16 @@ class TestStack(unittest.TestCase):
         cpu.x, cpu.y, cpu.u = 0x1122, 0x3344, 0x5566
         cpu.step()  # PC pushed = 0x1002 (after opcode + postbyte)
         ram = cpu.bus.ram
-        self.assertEqual(ram[0x8010], 0x55)      # CC
-        self.assertEqual(ram[0x800F], 0xAA)      # A
-        self.assertEqual(ram[0x800E], 0xBB)      # B
-        self.assertEqual(ram[0x800D], 0x0C)      # DP
-        self.assertEqual((ram[0x800C], ram[0x800B]), (0x11, 0x22))  # X
-        self.assertEqual((ram[0x800A], ram[0x8009]), (0x33, 0x44))  # Y
-        self.assertEqual((ram[0x8008], ram[0x8007]), (0x55, 0x66))  # U
-        self.assertEqual((ram[0x8006], ram[0x8005]), (0x10, 0x02))  # PC
+        # push order PC,U,Y,X,DP,B,A,CC: CC ends lowest at S;
+        # 16-bit values are hi at the lower address (lo pushed first)
+        self.assertEqual(ram[0x8004], 0x55)      # CC
+        self.assertEqual(ram[0x8005], 0xAA)      # A
+        self.assertEqual(ram[0x8006], 0xBB)      # B
+        self.assertEqual(ram[0x8007], 0x0C)      # DP
+        self.assertEqual((ram[0x8008], ram[0x8009]), (0x11, 0x22))  # X hi,lo
+        self.assertEqual((ram[0x800A], ram[0x800B]), (0x33, 0x44))  # Y
+        self.assertEqual((ram[0x800C], ram[0x800D]), (0x55, 0x66))  # U
+        self.assertEqual((ram[0x800E], ram[0x800F]), (0x10, 0x02))  # PC hi,lo
         self.assertEqual(cpu.s, 0x8004)
 
     def test_pshu_pulu(self):
@@ -435,7 +462,7 @@ class TestStack(unittest.TestCase):
         cpu.cc = 0x5A
         cpu.step()
         self.assertEqual(cpu.u, 0x7FFF)
-        self.assertEqual(cpu.bus.ram[0x8000], 0x5A)
+        self.assertEqual(cpu.bus.ram[0x7FFF], 0x5A)
         cpu.cc = 0
         cpu.step()
         self.assertEqual(cpu.cc, 0x5A)
@@ -443,6 +470,18 @@ class TestStack(unittest.TestCase):
 
 
 class TestInherent(unittest.TestCase):
+    def test_orcc_andcc(self):
+        cpu = make([0x1A, 0x10])      # ORCC #$10: set I
+        cpu.cc = 0x00
+        cpu.step()
+        self.assertTrue(cpu.cc & I)
+        cpu2 = make([0x1C, 0xEF])     # ANDCC #$EF: clear I
+        cpu2.cc = I | F | E
+        cpu2.step()
+        self.assertFalse(cpu2.cc & I)
+        self.assertTrue(cpu2.cc & (F | E))
+        self.assertEqual(cpu2.pc, 0x1002)
+
     def test_sex_negative(self):
         cpu = make([0x1D])
         cpu.a = 0x80
@@ -549,14 +588,14 @@ class TestInterrupts(unittest.TestCase):
         self.assertEqual(cpu.pc, 0x3000)
         self.assertTrue(cpu.cc & I)
         self.assertEqual(cpu.s, 0x8000 - 12)
-        # frame: PC first at 0x8000, CC|E last at 0x7FF4
-        hi = cpu.bus.ram[0x8000]
+        # frame: PC pushed first, hi at 0x7FFE / lo at 0x7FFF; CC|E last at 0x7FF4
+        hi = cpu.bus.ram[0x7FFE]
         lo = cpu.bus.ram[0x7FFF]
         self.assertEqual((hi << 8) | lo, pc0)
-        self.assertTrue(cpu.bus.ram[0x7FF5] & E)          # CC with E set
-        self.assertEqual(cpu.bus.ram[0x7FF6], 0x11)      # A
-        self.assertEqual(cpu.bus.ram[0x7FF7], 0x22)      # B
-        self.assertEqual(cpu.bus.ram[0x7FF8], 0x33)      # DP
+        self.assertTrue(cpu.bus.ram[0x7FF4] & E)          # CC with E set
+        self.assertEqual(cpu.bus.ram[0x7FF5], 0x11)      # A
+        self.assertEqual(cpu.bus.ram[0x7FF6], 0x22)      # B
+        self.assertEqual(cpu.bus.ram[0x7FF7], 0x33)      # DP
 
     def test_firq_sequence(self):
         cpu = make([0x12])

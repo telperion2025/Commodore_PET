@@ -136,12 +136,16 @@ class CPU6809:
         return (hi << 8) | lo
 
     def _push(self, v):
-        self.bus.write(self.s, v & 0xFF)
+        # 6809 stack law: PREdecrement, then write (S points at the last
+        # pushed byte; the next free location is S+1) [C, confirmed against
+        # the Dragon32 oracle after the Waterloo ROM's JSR [,S] derailed]
         self.s = (self.s - 1) & 0xFFFF
+        self.bus.write(self.s, v & 0xFF)
 
     def _pop(self):
+        v = self.bus.read(self.s)
         self.s = (self.s + 1) & 0xFFFF
-        return self.bus.read(self.s)
+        return v
 
     def _rd(self, ea, size):
         if size == 2:
@@ -288,7 +292,8 @@ class CPU6809:
     def _asl(self, v):
         self._setc(v & 0x80)
         res = (v << 1) & 0xFF
-        self._setv(((res << 1) ^ res) & 0x80)
+        # V = N(result) xor C(new): sign change from bit 7 into carry
+        self._setv((res & 0x80) != (v & 0x80))
         self._set_nz(res)
         return res
 
@@ -296,7 +301,7 @@ class CPU6809:
         cy = 1 if self.cc & C else 0
         self._setc(v & 0x80)
         res = ((v << 1) | cy) & 0xFF
-        self._setv(((res << 1) ^ res) & 0x80)
+        self._setv((res & 0x80) != (v & 0x80))
         self._set_nz(res)
         return res
 
@@ -388,18 +393,21 @@ class CPU6809:
         return (hi << 8) | lo
 
     def _interrupt(self, vector, fast=False):
+        # 16-bit stack law: HIGH byte at the lower address, so the low
+        # byte is pushed first [C, confirmed against the Dragon32 oracle;
+        # the Waterloo ROM's PSHS X / PULS A,B idiom derailed otherwise]
         if fast:
-            self._push((self.pc >> 8) & 0xFF)
             self._push(self.pc & 0xFF)
+            self._push((self.pc >> 8) & 0xFF)
             self._push(self.cc)
             self.cc |= F
         else:
-            self._push((self.pc >> 8) & 0xFF)
             self._push(self.pc & 0xFF)
+            self._push((self.pc >> 8) & 0xFF)
             for name in ("u", "y", "x"):
                 v = getattr(self, name)
-                self._push((v >> 8) & 0xFF)
                 self._push(v & 0xFF)
+                self._push((v >> 8) & 0xFF)
             for name in ("dp", "b", "a"):
                 self._push(getattr(self, name))
             self._push(self.cc | E)
@@ -506,8 +514,9 @@ class CPU6809:
 
     def _mk_tst(self):
         def h(ea):
+            # TST sets N/Z, clears V, and does NOT touch C (6809 law,
+            # unlike the 6800 which clears it) [C, per the Dragon32 oracle]
             self._setv(False)
-            self._setc(False)
             self._set_nz(self.bus.read(ea))
         return h
 
@@ -530,8 +539,8 @@ class CPU6809:
 
     def _mk_tst_acc(self, name):
         def h():
+            # TSTA/TSTB: N/Z set, V cleared, C untouched [C]
             self._setv(False)
-            self._setc(False)
             self._set_nz(getattr(self, name))
         return h
 
@@ -583,16 +592,16 @@ class CPU6809:
             else:
                 off = _s8(self._fetch())
             ret = self.pc
-            self._push((ret >> 8) & 0xFF)
             self._push(ret & 0xFF)
+            self._push((ret >> 8) & 0xFF)
             self.pc = (ret + off) & 0xFFFF
         return h
 
     def _mk_jsr(self):
         def h(ea):
             ret = self.pc
-            self._push((ret >> 8) & 0xFF)
             self._push(ret & 0xFF)
+            self._push((ret >> 8) & 0xFF)
             self.pc = ea
         return h
 
@@ -626,8 +635,8 @@ class CPU6809:
         self.waiting = True
 
     def _rts(self):
-        lo = self._pop()
         hi = self._pop()
+        lo = self._pop()
         self.pc = (hi << 8) | lo
 
     def _rti(self):
@@ -636,17 +645,17 @@ class CPU6809:
             self.a = self._pop()
             self.b = self._pop()
             self.dp = self._pop()
-            lo = self._pop()
             hi = self._pop()
+            lo = self._pop()
             self.x = (hi << 8) | lo
-            lo = self._pop()
             hi = self._pop()
+            lo = self._pop()
             self.y = (hi << 8) | lo
-            lo = self._pop()
             hi = self._pop()
+            lo = self._pop()
             self.u = (hi << 8) | lo
-        lo = self._pop()
         hi = self._pop()
+        lo = self._pop()
         self.pc = (hi << 8) | lo
 
     def _get_exg(self, code):
@@ -688,34 +697,40 @@ class CPU6809:
                 self.cc |= Z
 
     def _push_s(self, pb):
-        for i, name in enumerate(_PUSH_ORDER):
+        # Push order is PC, U, Y, X, DP, B, A, CC (CC last, at the lowest
+        # address); pull order is the reverse [C, confirmed against the
+        # Dragon32 oracle: the Waterloo ROM's JSR [,S] callback trick
+        # requires PSHS A,B of D=$BB97 to read back as $BB97 at [S]]
+        for i in reversed(range(8)):
+            name = _PUSH_ORDER[i]
             if not (pb & (1 << i)):
                 continue
             if name in ("a", "b", "cc", "dp"):
                 self._push(getattr(self, name))
             else:
                 v = self.u if name == "_sp" else getattr(self, name)
-                self._push((v >> 8) & 0xFF)
                 self._push(v & 0xFF)
+                self._push((v >> 8) & 0xFF)
 
     def _pull_s(self, pb):
-        for i in reversed(range(8)):
+        # pull order: CC, A, B, DP, X, Y, U/S, PC (reverse of push)
+        for i in range(8):
             if not (pb & (1 << i)):
                 continue
             name = _PUSH_ORDER[i]
             if name in ("a", "b", "cc", "dp"):
                 setattr(self, name, self._pop())
             elif name == "_sp":
-                lo = self._pop()
                 hi = self._pop()
+                lo = self._pop()
                 self.u = (hi << 8) | lo
             elif name == "pc":
-                lo = self._pop()
                 hi = self._pop()
+                lo = self._pop()
                 self.pc = (hi << 8) | lo
             else:
-                lo = self._pop()
                 hi = self._pop()
+                lo = self._pop()
                 setattr(self, name, (hi << 8) | lo)
 
     def _push_u(self, pb):
@@ -777,8 +792,9 @@ class CPU6809:
             add(base + 0x20, self._mk_st(reg, w), "ext", w, 4 if w == 1 else 5)
 
         # ---- byte ALU ops ----
-        # op low nibbles: SUB=0 SBC=2 AND=4 BIT=5 EOR=8 ADC=9 OR=A ADD=B
-        alu = {0x0: self._sub8, 0x2: self._sbc8, 0x4: lambda r, m: (self._logic_nz(r & m), r & m)[1],
+        # op low nibbles: SUB=0 CMP=1 SBC=2 AND=4 BIT=5 EOR=8 ADC=9 OR=A ADD=B
+        alu = {0x0: self._sub8, 0x1: self._sub8,
+               0x2: self._sbc8, 0x4: lambda r, m: (self._logic_nz(r & m), r & m)[1],
                0x5: lambda r, m: (self._logic_nz(r & m), r & m)[1],
                0x8: lambda r, m: (self._logic_nz(r ^ m), r ^ m)[1],
                0x9: self._adc8,
@@ -786,10 +802,18 @@ class CPU6809:
                0xB: self._add8}
         for col, reg in ((0x80, "a"), (0xC0, "b")):
             for low, fn in alu.items():
-                hv = self._mk_alu8(fn, reg)[0]
+                if low == 0x1:
+                    # CMPA/CMPB: flags only, accumulator unchanged
+                    def hv(v, reg=reg):
+                        self._sub8(getattr(self, reg), v)
 
-                def hm(ea, fn=fn, reg=reg):
-                    setattr(self, reg, fn(getattr(self, reg), self.bus.read(ea)))
+                    def hm(ea, reg=reg):
+                        self._sub8(getattr(self, reg), self.bus.read(ea))
+                else:
+                    hv = self._mk_alu8(fn, reg)[0]
+
+                    def hm(ea, fn=fn, reg=reg):
+                        setattr(self, reg, fn(getattr(self, reg), self.bus.read(ea)))
                 add(col + low, hv, "imm", 1, 2)
                 add(col + 0x10 + low, hm, "dir", 1, 3)
                 add(col + 0x20 + low, hm, "idx", 1, 4)
@@ -874,6 +898,8 @@ class CPU6809:
         add(0x12, lambda: None)                                  # NOP
         add(0x13, self._sync)                                    # SYNC
         add(0x19, self._daa)                                     # DAA
+        add(0x1A, lambda v: setattr(self, "cc", self.cc | v), "imm", 1, 3)   # ORCC
+        add(0x1C, lambda v: setattr(self, "cc", self.cc & v), "imm", 1, 3)   # ANDCC
         add(0x1D, self._sex)                                     # SEX
         add(0x1E, lambda: self._exg_tfr(self._fetch(), False), "inh", 1, 6)
         add(0x1F, lambda: self._exg_tfr(self._fetch(), True), "inh", 1, 6)
