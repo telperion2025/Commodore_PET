@@ -55,7 +55,7 @@ unmarked items are open.  Confidence marks follow the house convention
 
 ## S3 — Cassette
 
-- [ ] **35.** ROM SAVE routine capture: pulse law recorded from the write routine (Ace method)
+- [x] **35.** ROM SAVE routine capture: pulse law recorded from the write routine (Ace method) — [C] captured from the booted 2001 kernal by tracing the interrupt-driven writer: write line = VIA ORB ($E840) bit 3 toggled per pulse, widths via T2 latch per pulse ($E848/$E849): leader $78, data-0 $60, data-1 $B0, marker $0110. Block = leader (54271/10751 pulses) → 9-unit countdown $89..$81 → 192 raw data byte units (marker pair + sync pair + LSB-first bit/complement pairs + 2-pair $0265-checksum trailer) → $F6=XOR-of-block unit → end run. Law documented in `pet/cassette.py`, enforced by `tests/test_cassette.py` (SAVE"ZZZZZZZZ" waveform decoded end to end, incl. trailer checksum law and both blocks). Also: PIA1 PA bit 4 = cassette sense (pulled low when pressed; the old stub hardwired 0xF0 so the $F85D wait could never exit) and the VIA gained a T2/ACR model (required — one pulse per T2 IRQ). Verified: 201 tests, 8 skips.
 - [ ] **36.** Datasette motor/sense line model completed (`pet/cassette.py`)
 - [ ] **37.** Tape encode: SAVE a BASIC program to a container from real ROM output
 - [ ] **38.** Tape decode: leader/sync/block/checksum reader

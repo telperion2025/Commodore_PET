@@ -33,6 +33,14 @@ class Bus2001(Bus):
         # sync flag for VIA pb bit5
         self.sync = 0
 
+        # ---- cassette (S3) ----
+        # Device-1 cassette sense on PIA1 PA bit 4 (mask $10): the kernal
+        # sense wait at $F85D does BIT $E810 and spins while the bit is
+        # SET — PLAY pressed pulls the line LOW [C, empirical: with the
+        # bit hardwired high the $F851 wait never exits].  Device 2
+        # would be bit 5 (mask $20); not wired [TBD].
+        self.cassette_sense_1 = False
+
     # ---- keyboard matrix helpers ----
     def set_key_matrix(self, rows):
         self.key_rows = list(rows)
@@ -41,9 +49,12 @@ class Bus2001(Bus):
         # lower 4 bits = selected row (m_key), plus diag/eoi, cassette sense bit4
         m_key = self.pia1.ora & 0x0F
         # upper nibble: cassette sense (bit4/5), EOI (bit6), diag (bit7) all
-        # neutral/high for a diskless, tapeless machine (matches the ROM scan's
-        # AND #$F0 / INC row-selection logic).
-        return m_key | 0xF0
+        # neutral/high for a diskless machine, EXCEPT the cassette
+        # sense bit: PLAY pressed on device 1 pulls PA bit 4 low.
+        v = m_key | 0xF0
+        if self.cassette_sense_1:
+            v &= ~0x10
+        return v
 
     def _pia1_pa_w(self, val):
         self.pia1.ora = val & 0xFF

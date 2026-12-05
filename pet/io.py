@@ -87,6 +87,11 @@ class VIA:
         self.ddrb = 0
         self.t1c = 0xFFFF
         self.t1l = 0xFFFF
+        # T2 (S3 cassette timing): timed one-shot by default
+        self.t2c = 0
+        self.t2l = 0
+        self.t2_active = False
+        self.acr = 0
         self.ifr = 0
         self.ier = 0
 
@@ -107,6 +112,14 @@ class VIA:
             return self.t1c & 0xFF
         if reg == 5:
             return (self.t1c >> 8) & 0xFF
+        if reg == 8:
+            return self.t2c & 0xFF
+        if reg == 9:
+            # reading T2 high clears the T2 interrupt flag
+            self.ifr &= ~0x20
+            return (self.t2c >> 8) & 0xFF
+        if reg == 11:
+            return self.acr
         if reg == 13:
             return self.ifr
         if reg == 14:
@@ -130,6 +143,16 @@ class VIA:
             self.t1l = (val << 8) | (self.t1l & 0xFF)
             self.t1c = self.t1l
             self.ifr &= ~0x40
+        elif reg == 8:
+            self.t2l = (self.t2l & 0xFF00) | val
+        elif reg == 9:
+            self.t2l = (self.t2l & 0xFF) | (val << 8)
+            if not (self.acr & 0x20):     # timed mode: load and start
+                self.t2c = self.t2l
+                self.t2_active = True
+                self.ifr &= ~0x20
+        elif reg == 11:
+            self.acr = val
         elif reg == 13:
             self.ifr &= ~val
         elif reg == 14:
@@ -143,6 +166,14 @@ class VIA:
         if self.t1c < 0:
             self.t1c = self.t1l
             self.ifr |= 0x40
+        if self.t2_active and not (self.acr & 0x20):
+            self.t2c -= cycles
+            if self.t2c <= 0:
+                # 6522 law: T2 in timed mode is a one-shot — counts down
+                # to zero, sets IFR bit 5, and stops until reloaded.
+                self.t2c = 0
+                self.t2_active = False
+                self.ifr |= 0x20
 
     def irq(self):
         return bool(self.ifr & self.ier & 0x7F)

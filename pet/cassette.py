@@ -45,3 +45,114 @@ class Cassette:
                 v |= (bits[i + j] & 1) << j
             out.append(v)
         return bytes(out)
+
+# ---------------------------------------------------------------------------
+# PET 2001 ROM SAVE pulse law.  [C] Empirically captured from the booted
+# Original PET 2001 kernal ROM (Commodore_PET repo, roms/901447-*) by
+# tracing the interrupt-driven tape writer (Ace method), 2026-12-05.
+#
+# Waveform law (all verified against captured SAVE waveforms):
+#   * Tape write line = VIA ORB ($E840) bit 3, toggled every pulse
+#     ($FC11: LDA $E840 / EOR #$08 / STA $E840).  One pulse per T2 IRQ.
+#   * Pulse widths are set by the 6522 T2 latch written per pulse at
+#     $E848 (lo) / $E849 (hi):  leader $78, data-0 $60, data-1 $B0,
+#     byte marker $0110 (16-bit latch, written with X=1).
+#     Measured pulse periods (latch + IRQ overhead): leader ~172 cyc,
+#     short ~154, long ~249, marker ~330.
+#   * Leader: long run of $78 pulses (block 1: ~54271 pulses; block 2:
+#     ~10751; motor-start gap ~19616 cyc before it; inter-block gap
+#     ~13858 cyc).
+#   * Block preamble: 9 units serializing $89,$88,...,$81 (the $0270
+#     block counter, bit 7 set via $FC7D-$FC8C).
+#   * Byte unit (40 pulses total): 2 marker pulses ($0110), one sync
+#     pair (2 x $B0, hardcoded via $FC07), then the 8 data bits LSB-first
+#     of the RAW buffer byte ($FC = byte, loaded at $FCA3), each bit sent
+#     as an equal-pulse pair ($B0 = 1 / $60 = 0) followed by its
+#     complement pair (error-detect; the $FC EOR #$01 / LSR $FC dance at
+#     $FC4D-$FC68, gated by the write-line state so the dance advances
+#     once per pulse pair), then a 2-pair trailer carrying the $0265
+#     checksum accumulator state.
+#   * $0265 checksum: starts 0 per block; per unit $0265 ^= parity(byte);
+#     trailer bit t = bit0 of ($0265 EOR 1); afterwards $0265 ^= (1-t).
+#   * Block end: one unit serializing $F6 = XOR of all 192 data bytes,
+#     then a ~160-pulse end run and the inter-block gap/leader.
+#   * Data source: tape buffer via pointer $E3/$E4 (header block starts
+#     at $027A: 01, 00, 04, 04, 04, filename, spaces...).
+# ---------------------------------------------------------------------------
+
+T2_LEADER = 0x78     # leader pulse latch
+T2_SHORT = 0x60      # data-0 pulse latch
+T2_LONG = 0xB0       # data-1 / sync pulse latch
+T2_MARKER = 0x0110   # byte-marker latch (16-bit)
+
+MARKER_PULSES = 2    # marker pulses before each byte unit
+UNIT_DATA_PULSES = 38  # pulses between marker pairs (sync+bits+trailer)
+
+
+def split_units(latches):
+    """Split a captured latch sequence into byte units.
+
+    ``latches`` is a flat list of T2 latch values (one per pulse).
+    Returns (leader, units): the leading leader pulses and a list of
+    the 38-pulse data bodies (markers excluded).
+    """
+    units, cur = [], []
+    started = False
+    for v in latches:
+        if v == T2_MARKER:
+            if started and len(cur) >= 30:
+                units.append(cur)
+            started = True
+            cur = []
+            continue
+        if started:
+            cur.append(v)
+    leader = len(latches)
+    for u in units:
+        leader -= len(u) + 2 * MARKER_PULSES
+    return leader, units
+
+
+def decode_unit(body):
+    """Decode one 38-pulse byte unit body.
+
+    Returns (value, data_bits, trailer) where value is the serialized
+    byte (LSB-first data pairs), data_bits is the 8-bit list, and
+    trailer is the 2-bit trailer (checksum state bit, then complement).
+    Raises ValueError if the pulse structure does not match the law.
+    """
+    if len(body) != UNIT_DATA_PULSES:
+        raise ValueError(f"unit body has {len(body)} pulses, expected 38")
+    bits = [1 if v == T2_LONG else 0 for v in body]
+    pairs = [bits[i] for i in range(0, len(bits), 2)]
+    # pair 0: sync (hardcoded long); pairs 1..16: b,~b per bit; 17,18: trailer
+    data = [pairs[1 + 2 * j] for j in range(8)]
+    comp = [pairs[2 + 2 * j] for j in range(8)]
+    for j in range(8):
+        if comp[j] != 1 - data[j]:
+            raise ValueError(f"complement-pair law violated at bit {j}")
+    if pairs[0] != 1:
+        raise ValueError("missing sync pair")
+    trailer = (pairs[17], pairs[18])
+    if trailer[1] != 1 - trailer[0]:
+        raise ValueError("trailer is not a complement pair")
+    value = sum(b << j for j, b in enumerate(data))
+    return value, data, trailer
+
+
+def checksum_trailers(values):
+    """Expected trailer bits for a sequence of serialized byte values.
+
+    Simulates the kernal $0265 accumulator: starts at 0, per unit
+    ^= parity(value); trailer bit t = bit0 of ($0265 ^ 1); then
+    $0265 ^= (1 - t).  Returns a list of (t, 1-t) pairs.
+    """
+    ck = 0
+    out = []
+    for v in values:
+        p = bin(v & 0xFF).count("1") & 1
+        ck ^= p
+        t = (ck ^ 1) & 1
+        out.append((t, 1 - t))
+        ck ^= 1 - t
+    return out
