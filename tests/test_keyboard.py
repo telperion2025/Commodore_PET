@@ -321,5 +321,42 @@ class Test4032KeyboardEmpirical(unittest.TestCase):
         self.assertIn("READY.", text)
 
 
+class Test4032BASICAcceptance(unittest.TestCase):
+    """Milestone 49: PRINT 9 and 10 PRINT"HELLO"/RUN acceptance on the
+    real BASIC 4 interpreter (S4 on Rung B) [C]."""
+
+    @classmethod
+    def setUpClass(cls):
+        from pet.rom_loader import load_pet4032_roms
+        from pet.bus_40xx import Bus40xx
+        from pet.machine import Machine2001
+        img, char = load_pet4032_roms(ROMS)
+        cls.bus = Bus40xx(img, char, screen_bytes=1024, ram_size=32768)
+        cls.m = Machine2001(cls.bus)
+        cls.m.run(20_000_000)
+        assert "READY." in cls.m.screen_text(), cls.m.screen_text()[:200]
+        # one session: the program, then RUN, then immediate PRINT 9
+        cls.m.type_text('10 PRINT"HELLO"\r', hold=60000, gap=8000)
+        cls.m.run(200_000)
+        cls.m.type_text('RUN\r', hold=60000, gap=8000)
+        cls.m.run(1_000_000)
+        cls.text_after_run = cls.m.screen_text()
+        cls.m.type_text('PRINT 9\r', hold=60000, gap=8000)
+        cls.m.run(500_000)
+        cls.text_after_print = cls.m.screen_text()
+
+    def test_run_prints_hello(self):
+        """RUN executes the stored line and prints HELLO, back to READY."""
+        self.assertIn('10 PRINT"HELLO"', self.text_after_run)
+        self.assertIn("RUN", self.text_after_run)
+        self.assertIn("HELLO", self.text_after_run)
+        self.assertIn("READY.", self.text_after_run)
+
+    def test_print_nine_evaluates(self):
+        """Immediate PRINT 9 in the same session prints 9 and READY."""
+        self.assertIn(" 9", self.text_after_print)
+        self.assertIn("READY.", self.text_after_print)
+
+
 if __name__ == "__main__":
     unittest.main()
