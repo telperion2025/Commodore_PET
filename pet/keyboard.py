@@ -98,3 +98,69 @@ def ghost_columns(key_rows, row, lock_row=0xFF):
                         seen_rows.add(r2)
                         frontier.append(r2)
     return 0xFF & ~cols
+
+
+# ---------------------------------------------------------------------------
+# PET 4032 "graphics" keyboard — milestone 47.
+#
+# The graphics keyboard is a direct descendant of the chiclet and uses the
+# SAME scan law (PIA1 PA low nibble = row 0-9, PB bits = columns, active
+# low) and mostly the same physical positions for the special keys
+# (HOME, cursor keys, DEL, RETURN, both SHIFTs, STOP, REVERSE all sit at
+# their chiclet positions).  Verified empirically against the real BASIC 4
+# editor (boot 4032, hold one position, read the echoed screen byte) and
+# cross-checked against the petindex decoding table [C].
+#
+# Glyph law [C, verified through the ROM]:
+# * Unshifted LETTERS write the shifted-letter screen set $01-$1A
+#   (rendering uppercase), shift+letter writes ASCII $41-$5A — the same
+#   law as the 2001 (milestone 25).
+# * Digits and punctuation echo their ASCII codes directly
+#   ($21-$3F, $40 "@", $5B "[", $5C "\", $5D "]", $5E "^", $5F "_").
+# * Shift+digit and shift+punctuation keys produce the PET graphics
+#   glyphs ($60-$7F), each key a distinct glyph (shift+! = $61,
+#   shift+1 = $71, shift+, = $6C, shift+space = $60) — the graphics
+#   keyboard has dedicated punctuation keys, NOT shifted digits.
+# ---------------------------------------------------------------------------
+
+MATRIX_4032 = {
+    # row 0: CRSR-RIGHT HOME _ ( & % # !
+    (0, 7): "CRSR_RIGHT", (0, 6): "HOME", (0, 5): "_", (0, 4): "(",
+    (0, 3): "&", (0, 2): "%", (0, 1): "#", (0, 0): "!",
+    # row 1: DEL CRSR-DOWN  ) \ ' $ "
+    (1, 7): "DEL", (1, 6): "CRSR_DOWN", (1, 5): None, (1, 4): ")",
+    (1, 3): "\\", (1, 2): "'", (1, 1): "$", (1, 0): '"',
+    # row 2: 9 7 ^ O U T E Q
+    (2, 7): "9", (2, 6): "7", (2, 5): "^", (2, 4): "O",
+    (2, 3): "U", (2, 2): "T", (2, 1): "E", (2, 0): "Q",
+    # row 3: / 8  P I Y R W
+    (3, 7): "/", (3, 6): "8", (3, 5): None, (3, 4): "P",
+    (3, 3): "I", (3, 2): "Y", (3, 1): "R", (3, 0): "W",
+    # row 4: 6 4  L J G D A
+    (4, 7): "6", (4, 6): "4", (4, 5): None, (4, 4): "L",
+    (4, 3): "J", (4, 2): "G", (4, 1): "D", (4, 0): "A",
+    # row 5: * 5  : K H F S
+    (5, 7): "*", (5, 6): "5", (5, 5): None, (5, 4): ":",
+    (5, 3): "K", (5, 2): "H", (5, 1): "F", (5, 0): "S",
+    # row 6: 3 1 RETURN ; M B C Z
+    (6, 7): "3", (6, 6): "1", (6, 5): "RETURN", (6, 4): ";",
+    (6, 3): "M", (6, 2): "B", (6, 1): "C", (6, 0): "Z",
+    # row 7: + 2  ? , N V X
+    (7, 7): "+", (7, 6): "2", (7, 5): None, (7, 4): "?",
+    (7, 3): ",", (7, 2): "N", (7, 1): "V", (7, 0): "X",
+    # row 8: - 0 R-SHIFT >  ] @ L-SHIFT
+    (8, 7): "-", (8, 6): "0", (8, 5): "SHIFT", (8, 4): ">",
+    (8, 3): None, (8, 2): "]", (8, 1): "@", (8, 0): "SHIFT",
+    # row 9: = .  STOP < SPACE [ REVERSE
+    (9, 7): "=", (9, 6): ".", (9, 5): None, (9, 4): "STOP",
+    (9, 3): "<", (9, 2): " ", (9, 1): "[", (9, 0): "REVERSE",
+}
+
+KEYMAP_4032 = {}
+for _pos, _g in MATRIX_4032.items():
+    if _g is not None and _g not in KEYMAP_4032 and len(_g) == 1:
+        KEYMAP_4032[_g] = _pos
+
+# The special keys keep their chiclet positions on the graphics
+# keyboard [C, petindex + empirical]: SHIFT (8,0)/(8,5), RETURN (6,5),
+# HOME (0,6), STOP (9,4), REVERSE (9,0), DEL (1,7), CRSR (0,7)/(1,6).

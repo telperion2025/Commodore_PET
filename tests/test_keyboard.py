@@ -205,3 +205,121 @@ class TestGhostKeysThroughEditor(unittest.TestCase):
         m.run(300000)
         self.assertIn(" 9", m.screen_text())
         self.assertIn("READY.", m.screen_text())
+
+
+def _roms_4032_available():
+    from pet.rom_loader import load_pet4032_roms
+    try:
+        return load_pet4032_roms(ROMS) is not None
+    except Exception:
+        return False
+
+
+class Test4032MatrixStructure(unittest.TestCase):
+    """Milestone 47 (static): the 4032 graphics-keyboard matrix."""
+
+    def test_every_position_defined(self):
+        from pet.keyboard import MATRIX_4032
+        self.assertEqual(len(MATRIX_4032), 80)
+        self.assertEqual(set(MATRIX_4032),
+                         {(r, c) for r in range(10) for c in range(8)})
+
+    def test_specials_keep_chiclet_positions(self):
+        """[C, petindex + empirical] HOME, CRSR, DEL, RETURN, both
+        SHIFTs, STOP and REVERSE sit at their chiclet positions."""
+        from pet.keyboard import MATRIX_4032
+        self.assertEqual(MATRIX_4032[(0, 6)], "HOME")
+        self.assertEqual(MATRIX_4032[(0, 7)], "CRSR_RIGHT")
+        self.assertEqual(MATRIX_4032[(1, 6)], "CRSR_DOWN")
+        self.assertEqual(MATRIX_4032[(1, 7)], "DEL")
+        self.assertEqual(MATRIX_4032[(6, 5)], "RETURN")
+        self.assertEqual(MATRIX_4032[(8, 0)], "SHIFT")
+        self.assertEqual(MATRIX_4032[(8, 5)], "SHIFT")
+        self.assertEqual(MATRIX_4032[(9, 4)], "STOP")
+        self.assertEqual(MATRIX_4032[(9, 0)], "REVERSE")
+
+    def test_keymap_covers_typing_set(self):
+        from pet.keyboard import KEYMAP_4032
+        for ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" \
+                  "!\"#$%&'()*+,-./:;<=>?@[\\]^_ ":
+            self.assertIn(ch, KEYMAP_4032, ch)
+
+
+@unittest.skipUnless(_roms_4032_available(), "4032 ROMs not present in roms/")
+class Test4032KeyboardEmpirical(unittest.TestCase):
+    """Milestone 47: the remap verified through the real BASIC 4
+    editor — hold one matrix position, read the echoed screen byte."""
+
+    @classmethod
+    def setUpClass(cls):
+        from pet.rom_loader import load_pet4032_roms
+        from pet.bus_40xx import Bus40xx
+        from pet.machine import Machine2001
+        img, char = load_pet4032_roms(ROMS)
+        cls.bus = Bus40xx(img, char, screen_bytes=1024, ram_size=32768)
+        cls.m = Machine2001(cls.bus)
+        cls.m.run(20_000_000)
+        assert "READY." in cls.m.screen_text(), cls.m.screen_text()[:200]
+        cls.col = [0]          # cursor column within screen row 5+
+
+    def _echo(self, pos, shift=None):
+        """Press one position, return the echoed byte at the cursor."""
+        if shift:
+            self.m.press(*shift)
+        self.m.press(*pos)
+        # 60k hold / 8k gap: the proven type_text cadence.  Longer
+        # holds cross the BASIC 4 editor's auto-repeat boundary and
+        # double-echo [C observed at 150k].
+        self.m.run(60000)
+        idx = 200 + self.col[0]
+        v = self.bus.screen[idx] & 0x7F
+        self.m.release(*pos)
+        if shift:
+            self.m.release(*shift)
+        self.m.run(8000)
+        self.col[0] += 1
+        return v
+
+    def test_printable_glyph_law(self):
+        """Every printable position echoes its documented ASCII code
+        (letters as the $01-$1A letter set) [C]."""
+        from pet.keyboard import MATRIX_4032
+        for (r, c), g in sorted(MATRIX_4032.items()):
+            if g is None or len(g) != 1:
+                continue
+            v = self._echo((r, c))
+            # A-Z and @[\]^_ live in the shifted-letter screen set
+            # ($00-$1F); every other glyph echoes its ASCII code [C]
+            want = ord(g) & 0x1F if g in "@[\\]^_" or "A" <= g <= "Z" \
+                else ord(g)
+            self.assertEqual(v, want,
+                             "position (%d,%d) glyph %r" % (r, c, g))
+
+    def test_shift_letter_law(self):
+        """[C] shift+letter writes ASCII; unshifted writes the letter
+        set — same law as the 2001 (milestone 25)."""
+        self.assertEqual(self._echo((2, 0)), 0x11)      # Q unshifted
+        self.assertEqual(self._echo((2, 0), shift=(8, 0)), 0x51)
+        self.assertEqual(self._echo((3, 4), shift=(8, 0)), 0x50)  # P
+        self.assertEqual(self._echo((2, 0), shift=(8, 5)), 0x51)  # R-SHIFT
+
+    def test_shift_graphics_glyphs(self):
+        """[C] shift+digit/punctuation gives distinct graphics glyphs,
+        not punctuation (dedicated punctuation keys instead)."""
+        self.assertEqual(self._echo((0, 0), shift=(8, 0)), 0x61)  # !
+        self.assertEqual(self._echo((6, 6), shift=(8, 0)), 0x71)  # 1
+        self.assertEqual(self._echo((7, 3), shift=(8, 0)), 0x6C)  # ,
+        self.assertEqual(self._echo((9, 2), shift=(8, 0)), 0x60)  # space
+
+    def test_type_text_through_editor(self):
+        """type_text uses the 4032 remap: PRINT 9 evaluates on the real
+        BASIC 4 editor."""
+        self.m.type_text("PRINT 9\r", hold=60000, gap=8000)
+        self.m.run(500000)
+        text = self.m.screen_text()
+        self.assertIn(" 9", text)
+        self.assertIn("READY.", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

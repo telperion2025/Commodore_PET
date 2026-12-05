@@ -44,19 +44,33 @@ class Machine2001:
     def release(self, row, col):
         self.bus.key_rows[row] |= (1 << col)
 
+    def _keymap(self):
+        """Milestone 47: the 4032 graphics keyboard remap.  The 4032
+        (Bus40xx, 1K/40-column screen) uses MATRIX_4032; the 2001 keeps
+        the chiclet map.  The 8032 business keyboard (milestone 27)
+        is still pending, so 80-col machines fall back to the 2001 map
+        until its matrix is captured."""
+        from pet.bus_40xx import Bus40xx
+        if isinstance(self.bus, Bus40xx) and len(self.bus.screen) <= 1024:
+            from pet.keyboard import KEYMAP_4032
+            return KEYMAP_4032
+        from pet.keyboard import KEYMAP_2001
+        return KEYMAP_2001
+
     def type_text(self, text, hold=60000, gap=8000):
-        """Type a string through the 2001 chiclet matrix as the ROM
-        editor's own scan reads it (milestones 23/28).  Uppercase
-        letters, digits, punctuation and space all type unshifted —
-        BASIC 1 is uppercase-only and the unshifted key set IS the
-        uppercase/punctuation set [C].  '\\r' or '\\n' presses RETURN.
+        """Type a string through the machine's keyboard matrix as the
+        ROM editor's own scan reads it (milestones 23/28/47).  The
+        keymap is chosen per machine (2001 chiclet vs 4032 graphics);
+        both share the special-key positions, so RETURN is (6,5) on
+        every PET.  Uppercase letters, digits, punctuation and space
+        all type unshifted [C].  '\\r' or '\\n' presses RETURN.
         """
-        from pet.keyboard import KEYMAP_2001, RETURN
+        keymap = self._keymap()
         for ch in text:
             if ch in "\r\n":
-                pos = RETURN
+                pos = (6, 5)          # RETURN, same on both matrices
             else:
-                pos = KEYMAP_2001.get(ch.upper())
+                pos = keymap.get(ch.upper())
             if pos is None:
                 raise ValueError("no matrix position for %r" % ch)
             self.press(*pos)

@@ -70,7 +70,7 @@ unmarked items are open.  Confidence marks follow the house convention
 
 - [x] **45.** 4032 bus (Bus40xx, 32K, 1K screen, I/O remap)
 - [x] **46.** BASIC 2 boot to `READY.`
-- [ ] **47.** 4032 keyboard remap verified (S2 matrix, port tables)
+- [x] **47.** 4032 keyboard remap verified — MATRIX_4032/KEYMAP_4032 in pet/keyboard.py: the graphics keyboard descends from the chiclet (same PIA1 PA row-select / PB active-low column scan) and keeps every special key at its chiclet position (HOME (0,6), CRSR (0,7)/(1,6), DEL (1,7), RETURN (6,5), both SHIFTs (8,0)/(8,5), STOP (9,4), REVERSE (9,0)) [C, petindex cross-check + empirical]. Glyph law [C, verified by holding each position on the booted BASIC 4 editor and reading the echoed byte]: letters echo the shifted-letter set $01-$1A with shift+letter giving ASCII $41-$5A (the 2001 milestone-25 law); @[\]^_ echo $00/$1B-$1F; digits/punctuation echo ASCII; shift+digit and shift+punctuation give distinct PET graphics glyphs ($60-$7F — dedicated punctuation keys, not shifted digits: shift+! = $61, shift+1 = $71, shift+, = $6C, shift+space = $60). Machine.type_text auto-selects the keymap (Bus40xx with a 1K screen = 4032; 8032 business keyboard pending milestone 27). Also noted [C]: holds longer than ~120k cycles cross the BASIC 4 editor's auto-repeat boundary and double-echo — type_text's 60k hold law matters on Rung B too. End-to-end: PRINT 9 evaluates on the real editor. Verified: 242 tests, 5 skips (7 new).
 - [ ] **48.** Tape round trip at 32K (S3 acceptance on Rung B)
 - [ ] **49.** `PRINT 9` + `10 PRINT "HELLO"`/RUN acceptance on 4032
 - [ ] **50.** Port-table conformance test for Rung B vs PETdoc
