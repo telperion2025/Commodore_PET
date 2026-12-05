@@ -60,3 +60,41 @@ for _pos, _g in MATRIX_2001.items():
 SHIFT_L = (8, 0)
 SHIFT_R = (8, 5)
 RETURN = (6, 5)
+
+
+def ghost_columns(key_rows, row, lock_row=0xFF):
+    """PB byte (active-low) the ROM sees when it scans `row`.
+
+    Ghost-key law [C]: the 2001 chiclet matrix has NO diodes — a pressed
+    key is a bare contact between its row line and its column line, and
+    the unselected row lines are plain wires.  Holding three corners of
+    a rectangle, e.g. (r1,c1), (r1,c2), (r2,c1), lets the scan of row r2
+    find a conduction path r2 -> (r2,c1) -> r1 -> (r1,c2) -> c2, so the
+    ghost key (r2,c2) reads as pressed too.  More generally, a column
+    reads low iff it is connected to the scanned row through any chain
+    of pressed keys (bipartite connectivity).
+
+    `key_rows` is the per-row active-low mask array the bus maintains
+    (bit 0 = pressed).  `lock_row` masks row 8 (both SHIFT keys live
+    there and the hardware shift-lock ANDs the line).
+    """
+    if not 0 <= row <= 9:
+        return 0xFF
+    # pressed bits, active-high, for the graph.  Row 8 is ANDed with
+    # lock_row on the way out (active-low), so a 0 bit there forces the
+    # key line low = pressed: pressed = ~key_rows[8] | ~lock_row.
+    pressed = [~m & 0xFF for m in key_rows]
+    pressed[8] = (~key_rows[8] | ~lock_row) & 0xFF
+    cols = 0
+    seen_rows = {row}
+    frontier = [row]
+    while frontier:
+        r = frontier.pop()
+        for c in range(8):
+            if pressed[r] & (1 << c) and not (cols & (1 << c)):
+                cols |= 1 << c
+                for r2 in range(10):
+                    if r2 not in seen_rows and pressed[r2] & (1 << c):
+                        seen_rows.add(r2)
+                        frontier.append(r2)
+    return 0xFF & ~cols

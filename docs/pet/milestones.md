@@ -41,7 +41,7 @@ unmarked items are open.  Confidence marks follow the house convention
 ## S2 — Keyboard + editor
 
 - [x] **23.** 2001 chiclet matrix in `pet/keyboard.py` — empirically captured from the real BASIC 1 editor (boot fresh, hold one position, read the echoed screen byte; cross-checked against the documented PET scan matrix at 6502.org/users/andre/petindex/keyboards.html [C])
-- [ ] **24.** Ghost-key law (matrix diode/short behaviour)
+- [x] **24.** Ghost-key law (matrix diode/short behaviour): the 2001 matrix has no diodes — a column reads low when connected to the scanned row through any chain of pressed keys (`pet.keyboard.ghost_columns`, bipartite connectivity, wired into the PIA1 PB scan). Verified at bus level (rectangle, diagonal-pair, transitive-chain, shift-lock-mask laws) and empirically through the real ROM: holding Q(2,0)+E(2,1)+W(3,0) types E and R — R is the ghost at (3,1), W blocked by its ambiguous row. Verified: 177 tests, 8 skips.
 - [x] **25.** SHIFT / case law [C]: unshifted letters write the shifted-letter screen set $00-$1F, shift+letters the ASCII set $40-$5F (both render uppercase — BASIC 1 is uppercase-only); both shift keys (8,0)/(8,5) verified
 - [ ] **26.** 40xx graphics-keyboard matrix
 - [ ] **27.** 8032 business-keyboard matrix (keypad + repeat keys; unshifted set already verified via the Waterloo monitor)

@@ -50,14 +50,11 @@ class Bus2001(Bus):
         # speaker bit ignored
 
     def _pia1_pb_r(self):
+        # Ghost-key law (milestone 24): no diodes in the 2001 matrix —
+        # scan row `key` through the pressed-key graph [C].
+        from pet.keyboard import ghost_columns
         key = self.pia1.ora & 0x0F
-        if 0 <= key <= 7:
-            return self.key_rows[key] & 0xFF
-        if key == 8:
-            return self.key_rows[8] & self.lock_row & 0xFF
-        if key == 9:
-            return self.key_rows[9] & 0xFF
-        return 0xFF
+        return ghost_columns(self.key_rows, key, self.lock_row)
 
     def _via_pb_r(self):
         # VIA port B: bit 5 is the video sync flag; the remaining input

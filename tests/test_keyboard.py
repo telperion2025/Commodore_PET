@@ -100,3 +100,108 @@ class TestTypeThroughEditor(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestGhostKeys(unittest.TestCase):
+    """Milestone 24: the 2001 chiclet matrix has no diodes — the ghost-key
+    connectivity law (pet.keyboard.ghost_columns), verified at the bus
+    level and empirically through the real ROM editor [C]."""
+
+    def _pb(self, key_rows, row, lock_row=0xFF):
+        from pet.keyboard import ghost_columns
+        return ghost_columns(key_rows, row, lock_row)
+
+    def test_single_key_reads_normally(self):
+        rows = [0xFF] * 10
+        rows[2] &= ~0x01            # Q pressed
+        self.assertEqual(self._pb(rows, 2), 0xFE)
+        self.assertEqual(self._pb(rows, 3), 0xFF)
+
+    def test_rectangle_ghost(self):
+        # three corners of a rectangle: (2,0) (2,1) (3,0) -> ghost (3,1)
+        rows = [0xFF] * 10
+        rows[2] &= ~0b00000011      # Q, E
+        rows[3] &= ~0b00000001      # W
+        # row 2 sees Q and E (both real)
+        self.assertEqual(self._pb(rows, 2), 0xFF & ~0b11)
+        # row 3 sees W AND the ghost R at col 1
+        self.assertEqual(self._pb(rows, 3), 0xFF & ~0b11)
+
+    def test_diagonal_pair_no_ghost(self):
+        # two keys sharing neither row nor column: no conduction path
+        rows = [0xFF] * 10
+        rows[2] &= ~0x01
+        rows[3] &= ~0x02
+        self.assertEqual(self._pb(rows, 2), 0xFE)
+        self.assertEqual(self._pb(rows, 3), 0xFD)
+
+    def test_same_row_only_no_extra_columns(self):
+        # two keys in one row: both read (real), nothing else
+        rows = [0xFF] * 10
+        rows[4] &= ~0b0101         # A, G
+        self.assertEqual(self._pb(rows, 4), 0xFF & ~0b0101)
+        self.assertEqual(self._pb(rows, 5), 0xFF)
+
+    def test_transitive_chain(self):
+        # chain through four rows: (2,0) (3,0) (3,2) (4,2) — scanning
+        # row 4 finds col 0 low three keys away
+        rows = [0xFF] * 10
+        rows[2] &= ~0x01
+        rows[3] &= ~0b101
+        rows[4] &= ~0b100
+        self.assertEqual(self._pb(rows, 4), 0xFF & ~0b101)
+
+    def test_lock_row_masks_row8(self):
+        # shift-lock forces the left SHIFT line: lock_row bit 0 low
+        rows = [0xFF] * 10
+        self.assertEqual(self._pb(rows, 8, lock_row=0xFE), 0xFE)
+        self.assertEqual(self._pb(rows, 8, lock_row=0xFF), 0xFF)
+
+    def test_invalid_row_released(self):
+        self.assertEqual(self._pb([0xFF] * 10, 10), 0xFF)
+        self.assertEqual(self._pb([0xFF] * 10, 15), 0xFF)
+
+
+@unittest.skipUnless(_roms_available(), "PET 2001 ROMs not present in roms/")
+class TestGhostKeysThroughEditor(unittest.TestCase):
+    """Empirical ghost behaviour via the real BASIC 1 ROM scan [C]."""
+
+    def _boot(self):
+        from pet.rom_loader import load_pet2001_roms
+        from pet.bus_2001 import Bus2001
+        from pet.machine import Machine2001
+        img, char = load_pet2001_roms(ROMS)
+        bus = Bus2001(img, char)
+        m = Machine2001(bus)
+        m.run(200000)
+        self.assertIn("READY.", m.screen_text())
+        return m
+
+    def test_three_corners_type_the_ghost(self):
+        # Hold Q(2,0) E(2,1) W(3,0): the scan of row 3 sees the ghost
+        # R(3,1) and the real ROM types E and R (the classic ghost-key
+        # artifact — the third corner, W, is blocked by its ambiguous row).
+        m = self._boot()
+        m.press(2, 0)
+        m.press(2, 1)
+        m.run(60000)
+        m.press(3, 0)
+        m.run(200000)
+        m.release(3, 0)
+        m.release(2, 1)
+        m.release(2, 0)
+        m.run(200000)
+        lines = [l for l in m.screen_text().splitlines() if l.strip()]
+        typed = lines[-1].replace("READY.", "")
+        self.assertIn("E", typed)
+        self.assertIn("R", typed)
+        self.assertNotIn("W", typed)
+
+    def test_normal_typing_unaffected(self):
+        # with the ghost law in place, ordinary single-key typing still
+        # reaches the editor (the S2 gates depend on this)
+        m = self._boot()
+        m.type_text("PRINT 9\r", hold=60000, gap=8000)
+        m.run(300000)
+        self.assertIn(" 9", m.screen_text())
+        self.assertIn("READY.", m.screen_text())
