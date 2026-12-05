@@ -691,3 +691,174 @@ class TestTapeRoundTrip(unittest.TestCase):
         # no READY. after the search starts: the machine is stuck waiting
         self.assertFalse(scr.split("SEARCHING", 1)[1].strip()
                          .startswith("READY"))
+
+
+class TestVerifyAndErrors(unittest.TestCase):
+    """Milestones 42/43: VERIFY round trip and the live error paths."""
+
+    # copy-2 sits exactly one block after copy-1 in the latch stream
+    GOLDEN_DATA = bytes([0x00, 0x0B, 0x04, 0x0A, 0x00, 0x99,
+                        0x22, 0x48, 0x49, 0x22, 0x00, 0x00, 0x00, 0x24])
+
+    @classmethod
+    def setUpClass(cls):
+        img, char = load_pet2001_roms(ROMS)
+        cls.bus_a = Bus2001(img, char)
+        cls.m_a = Machine2001(cls.bus_a)
+        cls.m_a.run(300000)
+        cls.m_a.type_text('10 PRINT"HI"\r', hold=60000, gap=8000)
+        cls.m_a.type_text('SAVE"PROG"\r', hold=60000, gap=8000)
+        cls.m_a.run(300000)
+        t2lo = [0]
+        latches = []
+        orig_w = cls.bus_a._io_write
+
+        def spy(addr, val):
+            if addr == 0xE848:
+                t2lo[0] = val
+            elif addr == 0xE849:
+                latches.append((val << 8) | t2lo[0])
+            orig_w(addr, val)
+        cls.bus_a._io_write = spy
+        cls.bus_a.cassette_sense_1 = True
+        cls.m_a.run(7_000_000)
+        cls.bus_a._io_write = orig_w
+        cls.latches = latches
+        # program copies: the single $3410 gap latch (70757) precedes
+        # leader3 (10751 pulses), then the copy-1 block; copy 2 sits
+        # exactly 1122 latches later (one block).
+        gap = latches.index(0x3410)
+        c1 = next(i for i in range(gap + 10740, gap + 10800)
+                  if latches[i] == T2_MARKER and latches[i + 1] == T2_MARKER)
+        cls.c1_marker = c1
+        cls.c2_marker = c1 + 1122
+        # a data pulse inside prog copy 1 (marker + sync + 9 countdown
+        # units, then the 14 data units)
+        cls.c1_data = c1 + 591
+
+    @classmethod
+    def _load_machine(cls, latches, cmd, prog=True, steps=7_000_000):
+        """Boot a machine, optionally enter the program, run cmd on tape."""
+        img, char = load_pet2001_roms(ROMS)
+        bus = Bus2001(img, char)
+        m = Machine2001(bus)
+        m.run(300000)
+        if prog:
+            m.type_text('10 PRINT"HI"\r', hold=60000, gap=8000)
+        m.type_text(cmd, hold=60000, gap=8000)
+        m.run(200000)
+        if latches is not None:
+            bus.play_tape(latches)
+        bus.cassette_sense_1 = True
+        m.run(steps)
+        return bus, m
+
+    def test_verify_round_trip(self):
+        """[C] VERIFY re-reads the tape and prints VERIFYING / OK
+        without disturbing the program already in RAM."""
+        bus, m = self._load_machine(list(self.latches), 'VERIFY"PROG"\r')
+        scr = m.screen_text()
+        self.assertIn("SEARCHING FOR PROG", scr)
+        self.assertIn("FOUND PROG", scr)
+        self.assertIn("VERIFYING", scr)
+        self.assertIn("OK", scr)
+        self.assertIn("READY.", scr)
+        ram = [bus.read(0x0400 + i) for i in range(14)]
+        self.assertEqual(bytes(ram), self.GOLDEN_DATA)
+
+    def test_single_copy_corruption_loads(self):
+        """[C] One bad program copy is rescued by the other: a data
+        pulse flipped in copy 1 only still LOADs and returns READY."""
+        bad = list(self.latches)
+        i = self.c1_data
+        bad[i] = T2_LONG if bad[i] == T2_SHORT else T2_SHORT
+        bus, m = self._load_machine(bad, 'LOAD"PROG"\r')
+        scr = m.screen_text()
+        self.assertIn("LOADING", scr)
+        self.assertIn("READY.", scr)
+        ram = [bus.read(0x0400 + i) for i in range(14)]
+        self.assertEqual(bytes(ram), self.GOLDEN_DATA)
+
+    def test_both_copies_corrupt_load_error(self):
+        """[C] Data corrupted at the same offset in BOTH program
+        copies fails the checksum and prints ?LOAD ERROR."""
+        delta = self.c2_marker - self.c1_marker
+        bad = list(self.latches)
+        for i in (self.c1_data, self.c1_data + delta):
+            bad[i] = T2_LONG if bad[i] == T2_SHORT else T2_SHORT
+        bus, m = self._load_machine(bad, 'LOAD"PROG"\r')
+        scr = m.screen_text()
+        self.assertIn("?LOAD ERROR", scr)
+        self.assertIn("READY.", scr)      # error returns to BASIC
+
+    def test_long_leader_loads(self):
+        """[C] +20000 extra leader pulses before the first block do
+        not disturb the search; the tape still loads."""
+        long = [0x3400] + [T2_LEADER] * 20000 + list(self.latches[1:])
+        bus, m = self._load_machine(long, 'LOAD"PROG"\r')
+        scr = m.screen_text()
+        self.assertIn("FOUND PROG", scr)
+        self.assertIn("READY.", scr)
+        ram = [bus.read(0x0400 + i) for i in range(14)]
+        self.assertEqual(bytes(ram), self.GOLDEN_DATA)
+
+    def test_truncated_tape_stays_searching(self):
+        """[C] A tape that ends after the header copies leaves the
+        machine in SEARCHING: no program block, no error, no READY."""
+        end = self.c1_marker
+        bus, m = self._load_machine(list(self.latches[:end]),
+                                    'LOAD"PROG"\r', steps=3_000_000)
+        scr = m.screen_text()
+        self.assertIn("SEARCHING FOR PROG", scr)
+        # FOUND PROG only prints once a program block completes, so a
+        # tape ending after the header copies finds nothing at all
+        after = scr.split("SEARCHING", 1)[1]
+        self.assertNotIn("FOUND", after)
+        self.assertNotIn("LOADING", after)
+        self.assertNotIn("READY.", after)
+
+
+class TestGoldenTapes(unittest.TestCase):
+    """Milestone 44: committed golden tapes stay loadable."""
+
+    GOLDEN = os.path.join(os.path.dirname(__file__), "golden",
+                          "prog-hi.ptap.b64")
+
+    def test_golden_manifest(self):
+        """The golden PTAP decodes, hashes to the manifest value, and
+        reads back the tokenized program."""
+        import base64
+        import hashlib
+        raw = base64.b64decode(open(self.GOLDEN).read())
+        sha = hashlib.sha256(raw).hexdigest()
+        self.assertEqual(sha,
+                         "0a905faeac4dec868a84ac7772ce97274fa3e163fabf28f6fed4408b3d0b0d8d")
+        t = read_tape(decode_container(raw))
+        self.assertEqual(t.filename, "PROG")
+        self.assertEqual(t.start, 0x0400)
+        self.assertEqual(t.end, 0x040E)
+        self.assertEqual(t.data, bytes([0x00, 0x0B, 0x04, 0x0A, 0x00,
+                                       0x99, 0x22, 0x48, 0x49, 0x22,
+                                       0x00, 0x00, 0x00, 0x24]))
+
+    def test_golden_tape_loads(self):
+        """The committed golden tape itself LOADs on a fresh machine."""
+        import base64
+        raw = base64.b64decode(open(self.GOLDEN).read())
+        latches = decode_container(raw)
+        img, char = load_pet2001_roms(ROMS)
+        bus = Bus2001(img, char)
+        m = Machine2001(bus)
+        m.run(300000)
+        m.type_text('LOAD"PROG"\r', hold=60000, gap=8000)
+        m.run(200000)
+        bus.play_tape(latches)
+        bus.cassette_sense_1 = True
+        m.run(7_000_000)
+        scr = m.screen_text()
+        self.assertIn("FOUND PROG", scr)
+        self.assertIn("READY.", scr)
+        ram = [bus.read(0x0400 + i) for i in range(14)]
+        self.assertEqual(bytes(ram), bytes([0x00, 0x0B, 0x04, 0x0A, 0x00,
+                                            0x99, 0x22, 0x48, 0x49, 0x22,
+                                            0x00, 0x00, 0x00, 0x24]))

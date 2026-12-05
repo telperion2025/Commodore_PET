@@ -1,0 +1,9 @@
+# Golden tapes (milestone 44)
+# PTAP v1 container, base64 (the push tooling carries text only).
+# prog-hi: SAVE"PROG" of 10 PRINT"HI" on the 2001 (BASIC 1), captured
+# from the real ROM writer, 83754 latches (167518 container bytes).
+sha256(decode(prog-hi.ptap.b64)) = 0a905faeac4dec868a84ac7772ce97274fa3e163fabf28f6fed4408b3d0b0d8d
+# Decoded tape: filename=PROG, start=$0400, end=$040E,
+# data = 000b040a00992248492200000024
+# Regenerate deterministically: boot 2001, type 10 PRINT"HI"\r,
+# SAVE"PROG"\r, capture $E848/$E849 latch pairs, encode_container().
