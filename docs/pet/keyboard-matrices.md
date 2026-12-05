@@ -16,6 +16,24 @@ editor ROM in the machine.
 scan and echo on the BASIC 1 editor. Unshifted letters write the
 shifted-letter screen set $00-$1F; shift+letters ASCII $40-$5F.
 
+    row\col  0        1        2        3        4        5        6        7
+    0        !        #        %        &        (        _        HOME     CRSR-R
+    1        "        $        '        )        \        (none)   CRSR-D   DEL
+    2        Q        E        T        U        O        ^        7        9
+    3        W        R        Y        I        P        (none)   8        /
+    4        A        D        G        J        L        (none)   4        6
+    5        S        F        H        K        :        (none)   5        *
+    6        Z        C        B        M        ;        RETURN   1        3
+    7        X        V        N        ,        ?        (none)   2        +
+    8        L-SHIFT  @        ]        (none)   >        R-SHIFT  0        -
+    9        REVERSE  [        SPACE    <        STOP     (none)   .        =
+
+Divergence vs the graphics board [C]: the chiclet places `)` at (1,3)
+and `\` at (1,4) — the graphics keyboard has them the other way
+round (`\` at (1,3), `)` at (1,4); see the table below). Every other
+glyph and special position is shared. SPACE at (9,2) is the only
+position whose legend is a space (the empty glyph).
+
 ## PET 3032/4032 graphics-keyboard matrix [C]
 
 `pet.keyboard.MATRIX_4032` (milestones 26/47). Empirically verified

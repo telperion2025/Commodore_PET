@@ -12,7 +12,7 @@ unmarked items are open.  Confidence marks follow the house convention
 - [x] **3.** ROM set identification + md5 manifest (`docs/pet/rom-manifest.md`)
 - [x] **4.** Waterloo/SuperPET ROM set fingerprinted and staged
 - [x] **5.** Port tables deliverable `docs/pet/port-tables.md` (2001 vs 40xx PIA/VIA/CRTC allocation; 2026-11-28 corrections: PIA flag bits are CRA/CRB bits 7/6, VIA T1-low read clears IFR bit6)
-- [ ] **6.** Keyboard matrices extracted (chiclet vs graphics vs business)
+- [x] **6.** Keyboard matrices extracted (chiclet vs graphics vs business) — the S0 artifact `docs/pet/keyboard-matrices.md` now carries all three full 10x8 tables. The graphics (m26/47) and business (m27) tables pre-existed; this milestone completes the chiclet section with the full `MATRIX_2001` table (m21-25, verified by boot/scan/echo on the BASIC 1 editor) plus the recorded divergence: the chiclet places `)` at (1,3) and `\` at (1,4) — the graphics keyboard has them reversed — and SPACE (9,2) is the only empty-glyph legend. The 3032 uses the graphics matrix (proved empirically in m32 on the edit-2-n editor). Table re-verified programmatically against `pet.keyboard.MATRIX_2001` (80/80 cells; legend names abbreviated in the doc as in the other tables). Verified: 317 tests, 5 skips (no code change; full suite green on this commit's tree).
 - [ ] **7.** CRTC chip variant + power-up register defaults per model
 - [ ] **8.** Cassette block law captured (pulse widths, checksum, header) from ROM disassembly
 - [ ] **9.** D80 container format fingerprinted (8050/8250 geometry, BAM, directory law)
