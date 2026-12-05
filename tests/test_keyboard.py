@@ -557,3 +557,117 @@ class Test8032BASICAcceptance(unittest.TestCase):
         """Immediate PRINT 9 in the same session prints 9 and READY."""
         self.assertIn(" 9", self.text_after_print)
         self.assertIn("READY.", self.text_after_print)
+
+
+class TestMatrixCrossLayout(unittest.TestCase):
+    """Milestone 34: cross-layout key-matrix invariants — the three
+    PET layouts side by side (all ROM-independent unit tests)."""
+
+    MATRICES = ("MATRIX_2001", "MATRIX_4032", "MATRIX_8032")
+
+    def _mat(self, name):
+        import pet.keyboard as kb
+        return getattr(kb, name)
+
+    def test_all_layouts_10x8_complete(self):
+        grid = {(r, c) for r in range(10) for c in range(8)}
+        for name in self.MATRICES:
+            m = self._mat(name)
+            self.assertEqual(len(m), 80, name)
+            self.assertEqual(set(m), grid, name)
+
+    def test_shared_special_laws(self):
+        """Specials the three layouts agree on [C]: STOP (9,4),
+        REVERSE/RVS at (9,0)/(8,0)-per-layout, one SHIFT at the
+        left of the spacebar row."""
+        for name in self.MATRICES:
+            m = self._mat(name)
+            self.assertEqual(m[(9, 4)], "STOP", name)
+            # every layout has at least two SHIFT entries
+            shifts = [pos for pos, g in m.items() if g == "SHIFT"]
+            self.assertEqual(len(shifts), 2, (name, shifts))
+            # every layout has exactly one RETURN
+            rets = [pos for pos, g in m.items() if g == "RETURN"]
+            self.assertEqual(len(rets), 1, (name, rets))
+
+    def test_specials_diverge_as_documented(self):
+        """[C] RETURN (6,5) on chiclet+graphics but (3,4) on the
+        business keyboard; SHIFT (8,0)/(8,5) vs (6,0)/(6,6)."""
+        self.assertEqual(self._mat("MATRIX_2001")[(6, 5)], "RETURN")
+        self.assertEqual(self._mat("MATRIX_4032")[(6, 5)], "RETURN")
+        self.assertEqual(self._mat("MATRIX_8032")[(3, 4)], "RETURN")
+        self.assertEqual(self._mat("MATRIX_2001")[(8, 0)], "SHIFT")
+        self.assertEqual(self._mat("MATRIX_2001")[(8, 5)], "SHIFT")
+        self.assertEqual(self._mat("MATRIX_4032")[(8, 0)], "SHIFT")
+        self.assertEqual(self._mat("MATRIX_4032")[(8, 5)], "SHIFT")
+        self.assertEqual(self._mat("MATRIX_8032")[(6, 0)], "SHIFT")
+        self.assertEqual(self._mat("MATRIX_8032")[(6, 6)], "SHIFT")
+
+    def test_every_layout_types_the_full_ascii_uppercase_set(self):
+        """Letters, digits and space are typeable on every layout,
+        either unshifted or via the shifted map [C]."""
+        import pet.keyboard as kb
+        combos = [(kb.KEYMAP_2001, None),
+                  (kb.KEYMAP_4032, None),
+                  (kb.KEYMAP_8032, kb.SHIFTED_8032)]
+        for keymap, shifted in combos:
+            for ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ":
+                self.assertTrue(ch in keymap or
+                                (shifted and ch in shifted),
+                                "%r not typeable" % ch)
+
+    def test_no_duplicate_glyph_labels(self):
+        """A printable glyph labels at most one position per layout
+        (the keymap first-wins law never fires).  The 8032's
+        calculator-block digits are the documented exception: the
+        numeric keypad duplicates 0-9 and '.' [C, milestone 27]."""
+        allowed_dup = set("0123456789.")
+        for name in self.MATRICES:
+            m = self._mat(name)
+            seen = {}
+            for pos, g in sorted(m.items()):
+                if g is None or len(g) != 1 or g == " ":
+                    continue
+                if g in seen:
+                    if name == "MATRIX_8032" and g in allowed_dup:
+                        continue
+                self.assertNotIn(g, seen, (name, pos, g, seen.get(g)))
+                seen[g] = pos
+
+
+class TestKeymapSelection(unittest.TestCase):
+    """Milestone 34: Machine.type_text picks the right keymap, RETURN
+    and SHIFT positions per machine (ROM-independent)."""
+
+    def _machine(self, bus):
+        from pet.machine import Machine2001
+        return Machine2001(bus)
+
+    def test_2001_chiclet(self):
+        from pet.bus_2001 import Bus2001
+        from pet.keyboard import KEYMAP_2001
+        m = self._machine(Bus2001(bytes(0x7000), bytes(0x800)))
+        self.assertIs(m._keymap(), KEYMAP_2001)
+        self.assertEqual(m._return_pos(), (6, 5))
+        self.assertEqual(m._shift_pos(), (8, 0))
+        self.assertIsNone(m._shifted_keymap())
+
+    def test_4032_graphics(self):
+        from pet.bus_40xx import Bus40xx
+        from pet.keyboard import KEYMAP_4032
+        m = self._machine(Bus40xx(bytes(0x7000), bytes(0x800),
+                                  screen_bytes=1024, ram_size=32768))
+        self.assertIs(m._keymap(), KEYMAP_4032)
+        self.assertEqual(m._return_pos(), (6, 5))
+        self.assertEqual(m._shift_pos(), (8, 0))
+        self.assertIsNone(m._shifted_keymap())
+
+    def test_8032_business(self):
+        from pet.bus_40xx import Bus40xx
+        from pet.keyboard import KEYMAP_8032, SHIFTED_8032
+        m = self._machine(Bus40xx(bytes(0x7000), bytes(0x800),
+                                  screen_bytes=2048, ram_size=32768))
+        self.assertIs(m._keymap(), KEYMAP_8032)
+        self.assertIs(m._shifted_keymap(), SHIFTED_8032)
+        self.assertEqual(m._return_pos(), (3, 4))
+        self.assertEqual(m._shift_pos(), (6, 0))
