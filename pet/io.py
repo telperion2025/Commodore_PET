@@ -130,6 +130,10 @@ class VIA:
             return self.t1c & 0xFF
         if reg == 5:
             return (self.t1c >> 8) & 0xFF
+        if reg == 6:
+            return self.t1l & 0xFF
+        if reg == 7:
+            return (self.t1l >> 8) & 0xFF
         if reg == 8:
             return self.t2c & 0xFF
         if reg == 9:
@@ -161,6 +165,11 @@ class VIA:
             self.t1l = (val << 8) | (self.t1l & 0xFF)
             self.t1c = self.t1l
             self.ifr &= ~0x40
+        elif reg == 6:
+            # T1 latch-only writes (6522 regs 6/7): latch without reload
+            self.t1l = (self.t1l & 0xFF00) | val
+        elif reg == 7:
+            self.t1l = (self.t1l & 0xFF) | (val << 8)
         elif reg == 8:
             self.t2l = (self.t2l & 0xFF00) | val
         elif reg == 9:
