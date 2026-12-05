@@ -821,15 +821,23 @@ class TestVerifyAndErrors(unittest.TestCase):
 class TestGoldenTapes(unittest.TestCase):
     """Milestone 44: committed golden tapes stay loadable."""
 
-    GOLDEN = os.path.join(os.path.dirname(__file__), "golden",
-                          "prog-hi.ptap.b64")
+    GOLDEN_GLOB = os.path.join(os.path.dirname(__file__), "golden",
+                               "prog-hi.ptap.b64.*")
+
+    @classmethod
+    def _golden_b64(cls):
+        """The golden PTAP is stored in 44672-char parts (the push
+        tooling caps single text files); concatenate in name order."""
+        import glob
+        return "".join(open(p).read()
+                       for p in sorted(glob.glob(cls.GOLDEN_GLOB)))
 
     def test_golden_manifest(self):
         """The golden PTAP decodes, hashes to the manifest value, and
         reads back the tokenized program."""
         import base64
         import hashlib
-        raw = base64.b64decode(open(self.GOLDEN).read())
+        raw = base64.b64decode(self._golden_b64())
         sha = hashlib.sha256(raw).hexdigest()
         self.assertEqual(sha,
                          "0a905faeac4dec868a84ac7772ce97274fa3e163fabf28f6fed4408b3d0b0d8d")
@@ -844,7 +852,7 @@ class TestGoldenTapes(unittest.TestCase):
     def test_golden_tape_loads(self):
         """The committed golden tape itself LOADs on a fresh machine."""
         import base64
-        raw = base64.b64decode(open(self.GOLDEN).read())
+        raw = base64.b64decode(self._golden_b64())
         latches = decode_container(raw)
         img, char = load_pet2001_roms(ROMS)
         bus = Bus2001(img, char)
