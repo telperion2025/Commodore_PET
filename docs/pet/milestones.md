@@ -30,7 +30,12 @@ unmarked items are open.  Confidence marks follow the house convention
 - [x] **18.** 3032 variant (BASIC 2, authentic banner)
 - [x] **19.** RAM sizing law (7167 bytes free on 8K, etc.)
 - [x] **20.** Dormann functional suite green as conformance gate (headless checkpoint mode) — `tests/test_functional.py` runs the vendored suite (as `.bin.b64`; the push tooling carries text only) to the success trap $3469 in ~31M steps; the gate caught a real binary-ADC flag bug (N/V computed from the decimal intermediate with D=0) now fixed per Bruce Clark
-- [ ] **21.** 6502 cycle-count suite pass
+- [x] **21.** 6502 cycle-count suite pass (base counts for all 256 opcodes
+  checked against a curated NMOS table from masswerk data via xoofx/Asm6502
+  with NMOS overrides; branch 2/3/4 law, read-class +1 page-cross penalty,
+  stores/RMW fixed-cycle, IRQ/NMI 7. Fixed a Python closure late-binding bug
+  that had given every rmw_family opcode the last mode's cycle count — SLO
+  was 8 everywhere and LAX/SAX 4. Verified: 168 tests, 8 skips.)
 - [x] **22.** `PRINT 9` → ` 9` via the ROM editor (S1 acceptance gate; `tests/test_keyboard.py`, real BASIC 1 ROM)
 
 ## S2 — Keyboard + editor

@@ -45,6 +45,7 @@ class CPU6502:
         self.nmi_line = False
         self._nmi_pending = False
         self._irq_pending = False
+        self._crossed = False
         # cycle counter (approx)
         self.cycles = 0
         # set by the KIL/JAM illegal opcodes; step() becomes a no-op
@@ -98,8 +99,12 @@ class CPU6502:
         if off & 0x80:
             off -= 0x100
         if cond:
-            # page-cross penalty ignored for simplicity
-            self.pc = (self.pc + off) & 0xFFFF
+            # taken: +1; page-cross on the taken jump: +1 more
+            here = self.pc                    # pc after the operand fetch
+            target = (here + off) & 0xFFFF
+            self.pc = target
+            return 1 + (1 if (target ^ here) & 0xFF00 else 0)
+        return 0
 
     # ------------------------------------------------------------------
     # addressing: return effective address
@@ -119,11 +124,16 @@ class CPU6502:
     def _abs_x(self, read=True):
         base = self._fetch16()
         addr = (base + self.x) & 0xFFFF
+        if (addr ^ base) & 0xFF00:
+            self._crossed = True
         return addr
 
     def _abs_y(self):
         base = self._fetch16()
-        return (base + self.y) & 0xFFFF
+        addr = (base + self.y) & 0xFFFF
+        if (addr ^ base) & 0xFF00:
+            self._crossed = True
+        return addr
 
     def _ind_x(self):
         zp = (self._fetch() + self.x) & 0xFF
@@ -136,7 +146,10 @@ class CPU6502:
         lo = self.bus.read(zp)
         hi = self.bus.read((zp + 1) & 0xFF)
         base = lo | (hi << 8)
-        return (base + self.y) & 0xFFFF
+        addr = (base + self.y) & 0xFFFF
+        if (addr ^ base) & 0xFF00:
+            self._crossed = True
+        return addr
 
     def _ind(self):
         zp = self._fetch()
@@ -247,6 +260,7 @@ class CPU6502:
             self._interrupt(nmi=False)
             return 7
 
+        self._crossed = False
         op = self._fetch()
         # dispatch
         fn = self._table.get(op)
@@ -287,11 +301,15 @@ class CPU6502:
         # We'll instead store functions that perform and return cycles.
         T = {}
 
-        def add(code, cyc, fn):
-            # fn(self) executes; return cyc
+        def add(code, cyc, fn, page=False):
+            # fn(self) executes; return cyc, +1 for a page-crossing indexed
+            # read when page=True; a handler may return its own cycle
+            # override (used by branches: 0/+1/+2 penalty on top of 2)
             def wrapper(self):
-                fn(self)
-                return cyc
+                r = fn(self)
+                if r is not None:
+                    return r
+                return cyc + (1 if page and self._crossed else 0)
             T[code] = wrapper
 
         # --- load/store ---
@@ -304,13 +322,13 @@ class CPU6502:
         def lda_abs(s): a=s._abs(); s.a=s.bus.read(a); s._set_nz(s.a)
         add(0xAD, 4, lda_abs)
         def lda_absx(s): a=s._abs_x(); s.a=s.bus.read(a); s._set_nz(s.a)
-        add(0xBD, 4, lda_absx)
+        add(0xBD, 4, lda_absx, page=True)
         def lda_absy(s): a=s._abs_y(); s.a=s.bus.read(a); s._set_nz(s.a)
-        add(0xB9, 4, lda_absy)
+        add(0xB9, 4, lda_absy, page=True)
         def lda_indx(s): a=s._ind_x(); s.a=s.bus.read(a); s._set_nz(s.a)
         add(0xA1, 6, lda_indx)
         def lda_indy(s): a=s._ind_y(); s.a=s.bus.read(a); s._set_nz(s.a)
-        add(0xB1, 5, lda_indy)
+        add(0xB1, 5, lda_indy, page=True)
 
         def ldx_imm(s): s.x = s._fetch(); s._set_nz(s.x)
         add(0xA2, 2, ldx_imm)
@@ -321,7 +339,7 @@ class CPU6502:
         def ldx_abs(s): a=s._abs(); s.x=s.bus.read(a); s._set_nz(s.x)
         add(0xAE, 4, ldx_abs)
         def ldx_absy(s): a=s._abs_y(); s.x=s.bus.read(a); s._set_nz(s.x)
-        add(0xBE, 4, ldx_absy)
+        add(0xBE, 4, ldx_absy, page=True)
 
         def ldy_imm(s): s.y = s._fetch(); s._set_nz(s.y)
         add(0xA0, 2, ldy_imm)
@@ -332,7 +350,7 @@ class CPU6502:
         def ldy_abs(s): a=s._abs(); s.y=s.bus.read(a); s._set_nz(s.y)
         add(0xAC, 4, ldy_abs)
         def ldy_absx(s): a=s._abs_x(); s.y=s.bus.read(a); s._set_nz(s.y)
-        add(0xBC, 4, ldy_absx)
+        add(0xBC, 4, ldy_absx, page=True)
 
         def sta_zp(s): a=s._zp(); s.bus.write(a, s.a)
         add(0x85, 3, sta_zp)
@@ -373,13 +391,13 @@ class CPU6502:
         def adc_abs(s): s._adc(s.bus.read(s._abs()))
         add(0x6D, 4, adc_abs)
         def adc_absx(s): s._adc(s.bus.read(s._abs_x()))
-        add(0x7D, 4, adc_absx)
+        add(0x7D, 4, adc_absx, page=True)
         def adc_absy(s): s._adc(s.bus.read(s._abs_y()))
-        add(0x79, 4, adc_absy)
+        add(0x79, 4, adc_absy, page=True)
         def adc_indx(s): s._adc(s.bus.read(s._ind_x()))
         add(0x61, 6, adc_indx)
         def adc_indy(s): s._adc(s.bus.read(s._ind_y()))
-        add(0x71, 5, adc_indy)
+        add(0x71, 5, adc_indy, page=True)
 
         def sbc_imm(s): s._sbc(s._fetch())
         add(0xE9, 2, sbc_imm)
@@ -390,13 +408,13 @@ class CPU6502:
         def sbc_abs(s): s._sbc(s.bus.read(s._abs()))
         add(0xED, 4, sbc_abs)
         def sbc_absx(s): s._sbc(s.bus.read(s._abs_x()))
-        add(0xFD, 4, sbc_absx)
+        add(0xFD, 4, sbc_absx, page=True)
         def sbc_absy(s): s._sbc(s.bus.read(s._abs_y()))
-        add(0xF9, 4, sbc_absy)
+        add(0xF9, 4, sbc_absy, page=True)
         def sbc_indx(s): s._sbc(s.bus.read(s._ind_x()))
         add(0xE1, 6, sbc_indx)
         def sbc_indy(s): s._sbc(s.bus.read(s._ind_y()))
-        add(0xF1, 5, sbc_indy)
+        add(0xF1, 5, sbc_indy, page=True)
 
         # --- compare ---
         def cmp_imm(s): s._cmp(s.a, s._fetch())
@@ -408,13 +426,13 @@ class CPU6502:
         def cmp_abs(s): s._cmp(s.a, s.bus.read(s._abs()))
         add(0xCD, 4, cmp_abs)
         def cmp_absx(s): s._cmp(s.a, s.bus.read(s._abs_x()))
-        add(0xDD, 4, cmp_absx)
+        add(0xDD, 4, cmp_absx, page=True)
         def cmp_absy(s): s._cmp(s.a, s.bus.read(s._abs_y()))
-        add(0xD9, 4, cmp_absy)
+        add(0xD9, 4, cmp_absy, page=True)
         def cmp_indx(s): s._cmp(s.a, s.bus.read(s._ind_x()))
         add(0xC1, 6, cmp_indx)
         def cmp_indy(s): s._cmp(s.a, s.bus.read(s._ind_y()))
-        add(0xD1, 5, cmp_indy)
+        add(0xD1, 5, cmp_indy, page=True)
 
         def cpx_imm(s): s._cmp(s.x, s._fetch())
         add(0xE0, 2, cpx_imm)
@@ -440,13 +458,13 @@ class CPU6502:
         def and_abs(s): s.a &= s.bus.read(s._abs()); s._set_nz(s.a)
         add(0x2D, 4, and_abs)
         def and_absx(s): s.a &= s.bus.read(s._abs_x()); s._set_nz(s.a)
-        add(0x3D, 4, and_absx)
+        add(0x3D, 4, and_absx, page=True)
         def and_absy(s): s.a &= s.bus.read(s._abs_y()); s._set_nz(s.a)
-        add(0x39, 4, and_absy)
+        add(0x39, 4, and_absy, page=True)
         def and_indx(s): s.a &= s.bus.read(s._ind_x()); s._set_nz(s.a)
         add(0x21, 6, and_indx)
         def and_indy(s): s.a &= s.bus.read(s._ind_y()); s._set_nz(s.a)
-        add(0x31, 5, and_indy)
+        add(0x31, 5, and_indy, page=True)
 
         def ora_imm(s): s.a |= s._fetch(); s._set_nz(s.a)
         add(0x09, 2, ora_imm)
@@ -457,13 +475,13 @@ class CPU6502:
         def ora_abs(s): s.a |= s.bus.read(s._abs()); s._set_nz(s.a)
         add(0x0D, 4, ora_abs)
         def ora_absx(s): s.a |= s.bus.read(s._abs_x()); s._set_nz(s.a)
-        add(0x1D, 4, ora_absx)
+        add(0x1D, 4, ora_absx, page=True)
         def ora_absy(s): s.a |= s.bus.read(s._abs_y()); s._set_nz(s.a)
-        add(0x19, 4, ora_absy)
+        add(0x19, 4, ora_absy, page=True)
         def ora_indx(s): s.a |= s.bus.read(s._ind_x()); s._set_nz(s.a)
         add(0x01, 6, ora_indx)
         def ora_indy(s): s.a |= s.bus.read(s._ind_y()); s._set_nz(s.a)
-        add(0x11, 5, ora_indy)
+        add(0x11, 5, ora_indy, page=True)
 
         def eor_imm(s): s.a ^= s._fetch(); s._set_nz(s.a)
         add(0x49, 2, eor_imm)
@@ -474,13 +492,13 @@ class CPU6502:
         def eor_abs(s): s.a ^= s.bus.read(s._abs()); s._set_nz(s.a)
         add(0x4D, 4, eor_abs)
         def eor_absx(s): s.a ^= s.bus.read(s._abs_x()); s._set_nz(s.a)
-        add(0x5D, 4, eor_absx)
+        add(0x5D, 4, eor_absx, page=True)
         def eor_absy(s): s.a ^= s.bus.read(s._abs_y()); s._set_nz(s.a)
-        add(0x59, 4, eor_absy)
+        add(0x59, 4, eor_absy, page=True)
         def eor_indx(s): s.a ^= s.bus.read(s._ind_x()); s._set_nz(s.a)
         add(0x41, 6, eor_indx)
         def eor_indy(s): s.a ^= s.bus.read(s._ind_y()); s._set_nz(s.a)
-        add(0x51, 5, eor_indy)
+        add(0x51, 5, eor_indy, page=True)
 
         # --- bit test ---
         def bit_zp(s): s._bit(s.bus.read(s._zp()))
@@ -659,21 +677,21 @@ class CPU6502:
         add(0x7E, 7, ror_absx)
 
         # --- branches ---
-        def bpl(s): s._branch(not (s.p & N))
+        def bpl(s): return 2 + s._branch(not (s.p & N))
         add(0x10, 2, bpl)
-        def bmi(s): s._branch(bool(s.p & N))
+        def bmi(s): return 2 + s._branch(bool(s.p & N))
         add(0x30, 2, bmi)
-        def bvc(s): s._branch(not (s.p & V))
+        def bvc(s): return 2 + s._branch(not (s.p & V))
         add(0x50, 2, bvc)
-        def bvs(s): s._branch(bool(s.p & V))
+        def bvs(s): return 2 + s._branch(bool(s.p & V))
         add(0x70, 2, bvs)
-        def bcc(s): s._branch(not (s.p & C))
+        def bcc(s): return 2 + s._branch(not (s.p & C))
         add(0x90, 2, bcc)
-        def bcs(s): s._branch(bool(s.p & C))
+        def bcs(s): return 2 + s._branch(bool(s.p & C))
         add(0xB0, 2, bcs)
-        def bne(s): s._branch(not (s.p & Z))
+        def bne(s): return 2 + s._branch(not (s.p & Z))
         add(0xD0, 2, bne)
-        def beq(s): s._branch(bool(s.p & Z))
+        def beq(s): return 2 + s._branch(bool(s.p & Z))
         add(0xF0, 2, beq)
 
         # --- jumps/calls ---
@@ -848,14 +866,19 @@ class CPU6502:
 
         # mode tables: (opcode, cycles, mode) per family
         def rmw_family(base, opcodes):
-            # opcodes given per mode: (code, cycles, modegetter) in column order
-            for code, cyc, mode in opcodes:
-                T[code] = (lambda s, f=base, m=mode: (f(s, m(s)), cyc)[1])
+            # opcodes per mode: (code, cycles, modegetter[, page_penalty])
+            for entry in opcodes:
+                code, cyc, mode = entry[0], entry[1], entry[2]
+                page = entry[3] if len(entry) > 3 else False
+                def wrap(s, f=base, m=mode, cyc=cyc, pg=page):
+                    f(s, m(s))
+                    return cyc + (1 if pg and s._crossed else 0)
+                T[code] = wrap
 
         rmw_family(lax, [
             (0xA3, 6, lambda s: s._ind_x()), (0xA7, 3, lambda s: s._zp()),
-            (0xAF, 4, lambda s: s._abs()), (0xB3, 5, lambda s: s._ind_y()),
-            (0xB7, 4, lambda s: s._zp_y()), (0xBF, 4, lambda s: s._abs_y()),
+            (0xAF, 4, lambda s: s._abs()), (0xB3, 5, lambda s: s._ind_y(), True),
+            (0xB7, 4, lambda s: s._zp_y()), (0xBF, 4, lambda s: s._abs_y(), True),
         ])
         rmw_family(sax, [
             (0x83, 6, lambda s: s._ind_x()), (0x87, 3, lambda s: s._zp()),
@@ -907,7 +930,7 @@ class CPU6502:
             add(code, 4, nop_zpx)
         add(0x0C, 4, nop_abs)
         for code in (0x1C, 0x3C, 0x5C, 0x7C, 0xDC, 0xFC):
-            add(code, 4, nop_absx)
+            add(code, 4, nop_absx, page=True)
 
         # EB = SBC #imm alias
         add(0xEB, 2, sbc_imm)
@@ -931,7 +954,7 @@ class CPU6502:
             s.a = s.x = v; s._set_nz(v)
         def xaa(s):                       # XAA #imm: A = X & imm (unstable)
             imm = s._fetch(); s.a = s.x & imm; s._set_nz(s.a)
-        add(0xBB, 4, las)
+        add(0xBB, 4, las, page=True)
         add(0xAB, 2, lxa)
         add(0x8B, 2, xaa)
         rmw_family(lambda s, a: s.bus.write(a, s.a & s.x),

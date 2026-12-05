@@ -1,0 +1,1544 @@
+# NMOS 6502 base cycle counts per opcode, curated for the PET core.
+# Source: masswerk.at 6502 instruction set data via xoofx/Asm6502
+# src/Asm6502.CodeGen/6502.json, with NMOS overrides at the 65C02-flavoured
+# positions ($12/$32/$52/$72/$92/$D2/$F2 = JAM, $7C = NOP abs,X, $89 = NOP #imm).
+# 'page_penalty': read-class opcodes that take +1 when the indexed address
+# crosses a page (stores and RMW abs,X/abs,Y are fixed-cycle).
+{
+"00": {
+"cycles": 7,
+"mode": "Implied",
+"name": "BRK",
+"page_penalty": false
+},
+"01": {
+"cycles": 6,
+"mode": "IndirectX",
+"name": "ORA",
+"page_penalty": false
+},
+"02": {
+"cycles": 2,
+"mode": "Implied",
+"name": "JAM",
+"page_penalty": false
+},
+"03": {
+"cycles": 8,
+"mode": "IndirectX",
+"name": "SLO",
+"page_penalty": false
+},
+"04": {
+"cycles": 3,
+"mode": "ZeroPage",
+"name": "NOP",
+"page_penalty": false
+},
+"05": {
+"cycles": 3,
+"mode": "ZeroPage",
+"name": "ORA",
+"page_penalty": false
+},
+"06": {
+"cycles": 5,
+"mode": "ZeroPage",
+"name": "ASL",
+"page_penalty": false
+},
+"07": {
+"cycles": 5,
+"mode": "ZeroPage",
+"name": "SLO",
+"page_penalty": false
+},
+"08": {
+"cycles": 3,
+"mode": "Implied",
+"name": "PHP",
+"page_penalty": false
+},
+"09": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "ORA",
+"page_penalty": false
+},
+"0A": {
+"cycles": 2,
+"mode": "Accumulator",
+"name": "ASL",
+"page_penalty": false
+},
+"0B": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "ANC",
+"page_penalty": false
+},
+"0C": {
+"cycles": 4,
+"mode": "Absolute",
+"name": "NOP",
+"page_penalty": false
+},
+"0D": {
+"cycles": 4,
+"mode": "Absolute",
+"name": "ORA",
+"page_penalty": false
+},
+"0E": {
+"cycles": 6,
+"mode": "Absolute",
+"name": "ASL",
+"page_penalty": false
+},
+"0F": {
+"cycles": 6,
+"mode": "Absolute",
+"name": "SLO",
+"page_penalty": false
+},
+"10": {
+"cycles": 2,
+"mode": "Relative",
+"name": "BPL",
+"page_penalty": false
+},
+"11": {
+"cycles": 5,
+"mode": "IndirectY",
+"name": "ORA",
+"page_penalty": true
+},
+"12": {
+"cycles": 2,
+"mode": "Implied",
+"name": "JAM",
+"page_penalty": false
+},
+"13": {
+"cycles": 8,
+"mode": "IndirectY",
+"name": "SLO",
+"page_penalty": false
+},
+"14": {
+"cycles": 4,
+"mode": "ZeroPageX",
+"name": "NOP",
+"page_penalty": false
+},
+"15": {
+"cycles": 4,
+"mode": "ZeroPageX",
+"name": "ORA",
+"page_penalty": false
+},
+"16": {
+"cycles": 6,
+"mode": "ZeroPageX",
+"name": "ASL",
+"page_penalty": false
+},
+"17": {
+"cycles": 6,
+"mode": "ZeroPageX",
+"name": "SLO",
+"page_penalty": false
+},
+"18": {
+"cycles": 2,
+"mode": "Implied",
+"name": "CLC",
+"page_penalty": false
+},
+"19": {
+"cycles": 4,
+"mode": "AbsoluteY",
+"name": "ORA",
+"page_penalty": true
+},
+"1A": {
+"cycles": 2,
+"mode": "Accumulator",
+"name": "INC",
+"page_penalty": false
+},
+"1B": {
+"cycles": 7,
+"mode": "AbsoluteY",
+"name": "SLO",
+"page_penalty": false
+},
+"1C": {
+"cycles": 4,
+"mode": "AbsoluteX",
+"name": "NOP",
+"page_penalty": true
+},
+"1D": {
+"cycles": 4,
+"mode": "AbsoluteX",
+"name": "ORA",
+"page_penalty": true
+},
+"1E": {
+"cycles": 7,
+"mode": "AbsoluteX",
+"name": "ASL",
+"page_penalty": false
+},
+"1F": {
+"cycles": 7,
+"mode": "AbsoluteX",
+"name": "SLO",
+"page_penalty": false
+},
+"20": {
+"cycles": 6,
+"mode": "Absolute",
+"name": "JSR",
+"page_penalty": false
+},
+"21": {
+"cycles": 6,
+"mode": "IndirectX",
+"name": "AND",
+"page_penalty": false
+},
+"22": {
+"cycles": 2,
+"mode": "Implied",
+"name": "JAM",
+"page_penalty": false
+},
+"23": {
+"cycles": 8,
+"mode": "IndirectX",
+"name": "RLA",
+"page_penalty": false
+},
+"24": {
+"cycles": 3,
+"mode": "ZeroPage",
+"name": "BIT",
+"page_penalty": false
+},
+"25": {
+"cycles": 3,
+"mode": "ZeroPage",
+"name": "AND",
+"page_penalty": false
+},
+"26": {
+"cycles": 5,
+"mode": "ZeroPage",
+"name": "ROL",
+"page_penalty": false
+},
+"27": {
+"cycles": 5,
+"mode": "ZeroPage",
+"name": "RLA",
+"page_penalty": false
+},
+"28": {
+"cycles": 4,
+"mode": "Implied",
+"name": "PLP",
+"page_penalty": false
+},
+"29": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "AND",
+"page_penalty": false
+},
+"2A": {
+"cycles": 2,
+"mode": "Accumulator",
+"name": "ROL",
+"page_penalty": false
+},
+"2B": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "ANC",
+"page_penalty": false
+},
+"2C": {
+"cycles": 4,
+"mode": "Absolute",
+"name": "BIT",
+"page_penalty": false
+},
+"2D": {
+"cycles": 4,
+"mode": "Absolute",
+"name": "AND",
+"page_penalty": false
+},
+"2E": {
+"cycles": 6,
+"mode": "Absolute",
+"name": "ROL",
+"page_penalty": false
+},
+"2F": {
+"cycles": 6,
+"mode": "Absolute",
+"name": "RLA",
+"page_penalty": false
+},
+"30": {
+"cycles": 2,
+"mode": "Relative",
+"name": "BMI",
+"page_penalty": false
+},
+"31": {
+"cycles": 5,
+"mode": "IndirectY",
+"name": "AND",
+"page_penalty": true
+},
+"32": {
+"cycles": 2,
+"mode": "Implied",
+"name": "JAM",
+"page_penalty": false
+},
+"33": {
+"cycles": 8,
+"mode": "IndirectY",
+"name": "RLA",
+"page_penalty": false
+},
+"34": {
+"cycles": 4,
+"mode": "ZeroPageX",
+"name": "BIT",
+"page_penalty": false
+},
+"35": {
+"cycles": 4,
+"mode": "ZeroPageX",
+"name": "AND",
+"page_penalty": false
+},
+"36": {
+"cycles": 6,
+"mode": "ZeroPageX",
+"name": "ROL",
+"page_penalty": false
+},
+"37": {
+"cycles": 6,
+"mode": "ZeroPageX",
+"name": "RLA",
+"page_penalty": false
+},
+"38": {
+"cycles": 2,
+"mode": "Implied",
+"name": "SEC",
+"page_penalty": false
+},
+"39": {
+"cycles": 4,
+"mode": "AbsoluteY",
+"name": "AND",
+"page_penalty": true
+},
+"3A": {
+"cycles": 2,
+"mode": "Accumulator",
+"name": "DEC",
+"page_penalty": false
+},
+"3B": {
+"cycles": 7,
+"mode": "AbsoluteY",
+"name": "RLA",
+"page_penalty": false
+},
+"3C": {
+"cycles": 4,
+"mode": "AbsoluteX",
+"name": "BIT",
+"page_penalty": true
+},
+"3D": {
+"cycles": 4,
+"mode": "AbsoluteX",
+"name": "AND",
+"page_penalty": true
+},
+"3E": {
+"cycles": 7,
+"mode": "AbsoluteX",
+"name": "ROL",
+"page_penalty": false
+},
+"3F": {
+"cycles": 7,
+"mode": "AbsoluteX",
+"name": "RLA",
+"page_penalty": false
+},
+"40": {
+"cycles": 6,
+"mode": "Implied",
+"name": "RTI",
+"page_penalty": false
+},
+"41": {
+"cycles": 6,
+"mode": "IndirectX",
+"name": "EOR",
+"page_penalty": false
+},
+"42": {
+"cycles": 2,
+"mode": "Implied",
+"name": "JAM",
+"page_penalty": false
+},
+"43": {
+"cycles": 8,
+"mode": "IndirectX",
+"name": "SRE",
+"page_penalty": false
+},
+"44": {
+"cycles": 3,
+"mode": "ZeroPage",
+"name": "NOP",
+"page_penalty": false
+},
+"45": {
+"cycles": 3,
+"mode": "ZeroPage",
+"name": "EOR",
+"page_penalty": false
+},
+"46": {
+"cycles": 5,
+"mode": "ZeroPage",
+"name": "LSR",
+"page_penalty": false
+},
+"47": {
+"cycles": 5,
+"mode": "ZeroPage",
+"name": "SRE",
+"page_penalty": false
+},
+"48": {
+"cycles": 3,
+"mode": "Implied",
+"name": "PHA",
+"page_penalty": false
+},
+"49": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "EOR",
+"page_penalty": false
+},
+"4A": {
+"cycles": 2,
+"mode": "Accumulator",
+"name": "LSR",
+"page_penalty": false
+},
+"4B": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "ALR",
+"page_penalty": false
+},
+"4C": {
+"cycles": 3,
+"mode": "Absolute",
+"name": "JMP",
+"page_penalty": false
+},
+"4D": {
+"cycles": 4,
+"mode": "Absolute",
+"name": "EOR",
+"page_penalty": false
+},
+"4E": {
+"cycles": 6,
+"mode": "Absolute",
+"name": "LSR",
+"page_penalty": false
+},
+"4F": {
+"cycles": 6,
+"mode": "Absolute",
+"name": "SRE",
+"page_penalty": false
+},
+"50": {
+"cycles": 2,
+"mode": "Relative",
+"name": "BVC",
+"page_penalty": false
+},
+"51": {
+"cycles": 5,
+"mode": "IndirectY",
+"name": "EOR",
+"page_penalty": true
+},
+"52": {
+"cycles": 2,
+"mode": "Implied",
+"name": "JAM",
+"page_penalty": false
+},
+"53": {
+"cycles": 8,
+"mode": "IndirectY",
+"name": "SRE",
+"page_penalty": false
+},
+"54": {
+"cycles": 4,
+"mode": "ZeroPageX",
+"name": "NOP",
+"page_penalty": false
+},
+"55": {
+"cycles": 4,
+"mode": "ZeroPageX",
+"name": "EOR",
+"page_penalty": false
+},
+"56": {
+"cycles": 6,
+"mode": "ZeroPageX",
+"name": "LSR",
+"page_penalty": false
+},
+"57": {
+"cycles": 6,
+"mode": "ZeroPageX",
+"name": "SRE",
+"page_penalty": false
+},
+"58": {
+"cycles": 2,
+"mode": "Implied",
+"name": "CLI",
+"page_penalty": false
+},
+"59": {
+"cycles": 4,
+"mode": "AbsoluteY",
+"name": "EOR",
+"page_penalty": true
+},
+"5A": {
+"cycles": 2,
+"mode": "Implied",
+"name": "NOP",
+"page_penalty": false
+},
+"5B": {
+"cycles": 7,
+"mode": "AbsoluteY",
+"name": "SRE",
+"page_penalty": false
+},
+"5C": {
+"cycles": 4,
+"mode": "AbsoluteX",
+"name": "NOP",
+"page_penalty": true
+},
+"5D": {
+"cycles": 4,
+"mode": "AbsoluteX",
+"name": "EOR",
+"page_penalty": true
+},
+"5E": {
+"cycles": 7,
+"mode": "AbsoluteX",
+"name": "LSR",
+"page_penalty": false
+},
+"5F": {
+"cycles": 7,
+"mode": "AbsoluteX",
+"name": "SRE",
+"page_penalty": false
+},
+"60": {
+"cycles": 6,
+"mode": "Implied",
+"name": "RTS",
+"page_penalty": false
+},
+"61": {
+"cycles": 6,
+"mode": "IndirectX",
+"name": "ADC",
+"page_penalty": false
+},
+"62": {
+"cycles": 2,
+"mode": "Implied",
+"name": "JAM",
+"page_penalty": false
+},
+"63": {
+"cycles": 8,
+"mode": "IndirectX",
+"name": "RRA",
+"page_penalty": false
+},
+"64": {
+"cycles": 3,
+"mode": "ZeroPage",
+"name": "NOP",
+"page_penalty": false
+},
+"65": {
+"cycles": 3,
+"mode": "ZeroPage",
+"name": "ADC",
+"page_penalty": false
+},
+"66": {
+"cycles": 5,
+"mode": "ZeroPage",
+"name": "ROR",
+"page_penalty": false
+},
+"67": {
+"cycles": 5,
+"mode": "ZeroPage",
+"name": "RRA",
+"page_penalty": false
+},
+"68": {
+"cycles": 4,
+"mode": "Implied",
+"name": "PLA",
+"page_penalty": false
+},
+"69": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "ADC",
+"page_penalty": false
+},
+"6A": {
+"cycles": 2,
+"mode": "Accumulator",
+"name": "ROR",
+"page_penalty": false
+},
+"6B": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "ARR",
+"page_penalty": false
+},
+"6C": {
+"cycles": 5,
+"mode": "Indirect",
+"name": "JMP",
+"page_penalty": false
+},
+"6D": {
+"cycles": 4,
+"mode": "Absolute",
+"name": "ADC",
+"page_penalty": false
+},
+"6E": {
+"cycles": 6,
+"mode": "Absolute",
+"name": "ROR",
+"page_penalty": false
+},
+"6F": {
+"cycles": 6,
+"mode": "Absolute",
+"name": "RRA",
+"page_penalty": false
+},
+"70": {
+"cycles": 2,
+"mode": "Relative",
+"name": "BVS",
+"page_penalty": false
+},
+"71": {
+"cycles": 5,
+"mode": "IndirectY",
+"name": "ADC",
+"page_penalty": true
+},
+"72": {
+"cycles": 2,
+"mode": "Implied",
+"name": "JAM",
+"page_penalty": false
+},
+"73": {
+"cycles": 8,
+"mode": "IndirectY",
+"name": "RRA",
+"page_penalty": false
+},
+"74": {
+"cycles": 4,
+"mode": "ZeroPageX",
+"name": "NOP",
+"page_penalty": false
+},
+"75": {
+"cycles": 4,
+"mode": "ZeroPageX",
+"name": "ADC",
+"page_penalty": false
+},
+"76": {
+"cycles": 6,
+"mode": "ZeroPageX",
+"name": "ROR",
+"page_penalty": false
+},
+"77": {
+"cycles": 6,
+"mode": "ZeroPageX",
+"name": "RRA",
+"page_penalty": false
+},
+"78": {
+"cycles": 2,
+"mode": "Implied",
+"name": "SEI",
+"page_penalty": false
+},
+"79": {
+"cycles": 4,
+"mode": "AbsoluteY",
+"name": "ADC",
+"page_penalty": true
+},
+"7A": {
+"cycles": 2,
+"mode": "Implied",
+"name": "NOP",
+"page_penalty": false
+},
+"7B": {
+"cycles": 7,
+"mode": "AbsoluteY",
+"name": "RRA",
+"page_penalty": false
+},
+"7C": {
+"cycles": 4,
+"mode": "AbsoluteX",
+"name": "NOP",
+"page_penalty": true
+},
+"7D": {
+"cycles": 4,
+"mode": "AbsoluteX",
+"name": "ADC",
+"page_penalty": true
+},
+"7E": {
+"cycles": 7,
+"mode": "AbsoluteX",
+"name": "ROR",
+"page_penalty": false
+},
+"7F": {
+"cycles": 7,
+"mode": "AbsoluteX",
+"name": "RRA",
+"page_penalty": false
+},
+"80": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "NOP",
+"page_penalty": false
+},
+"81": {
+"cycles": 6,
+"mode": "IndirectX",
+"name": "STA",
+"page_penalty": false
+},
+"82": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "NOP",
+"page_penalty": false
+},
+"83": {
+"cycles": 6,
+"mode": "IndirectX",
+"name": "SAX",
+"page_penalty": false
+},
+"84": {
+"cycles": 3,
+"mode": "ZeroPage",
+"name": "STY",
+"page_penalty": false
+},
+"85": {
+"cycles": 3,
+"mode": "ZeroPage",
+"name": "STA",
+"page_penalty": false
+},
+"86": {
+"cycles": 3,
+"mode": "ZeroPage",
+"name": "STX",
+"page_penalty": false
+},
+"87": {
+"cycles": 3,
+"mode": "ZeroPage",
+"name": "SAX",
+"page_penalty": false
+},
+"88": {
+"cycles": 2,
+"mode": "Implied",
+"name": "DEY",
+"page_penalty": false
+},
+"89": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "NOP",
+"page_penalty": false
+},
+"8A": {
+"cycles": 2,
+"mode": "Implied",
+"name": "TXA",
+"page_penalty": false
+},
+"8B": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "ANE",
+"page_penalty": false
+},
+"8C": {
+"cycles": 4,
+"mode": "Absolute",
+"name": "STY",
+"page_penalty": false
+},
+"8D": {
+"cycles": 4,
+"mode": "Absolute",
+"name": "STA",
+"page_penalty": false
+},
+"8E": {
+"cycles": 4,
+"mode": "Absolute",
+"name": "STX",
+"page_penalty": false
+},
+"8F": {
+"cycles": 4,
+"mode": "Absolute",
+"name": "SAX",
+"page_penalty": false
+},
+"90": {
+"cycles": 2,
+"mode": "Relative",
+"name": "BCC",
+"page_penalty": false
+},
+"91": {
+"cycles": 6,
+"mode": "IndirectY",
+"name": "STA",
+"page_penalty": false
+},
+"92": {
+"cycles": 2,
+"mode": "Implied",
+"name": "JAM",
+"page_penalty": false
+},
+"93": {
+"cycles": 6,
+"mode": "IndirectY",
+"name": "SHA",
+"page_penalty": false
+},
+"94": {
+"cycles": 4,
+"mode": "ZeroPageX",
+"name": "STY",
+"page_penalty": false
+},
+"95": {
+"cycles": 4,
+"mode": "ZeroPageX",
+"name": "STA",
+"page_penalty": false
+},
+"96": {
+"cycles": 4,
+"mode": "ZeroPageY",
+"name": "STX",
+"page_penalty": false
+},
+"97": {
+"cycles": 4,
+"mode": "ZeroPageY",
+"name": "SAX",
+"page_penalty": false
+},
+"98": {
+"cycles": 2,
+"mode": "Implied",
+"name": "TYA",
+"page_penalty": false
+},
+"99": {
+"cycles": 5,
+"mode": "AbsoluteY",
+"name": "STA",
+"page_penalty": false
+},
+"9A": {
+"cycles": 2,
+"mode": "Implied",
+"name": "TXS",
+"page_penalty": false
+},
+"9B": {
+"cycles": 5,
+"mode": "AbsoluteY",
+"name": "TAS",
+"page_penalty": false
+},
+"9C": {
+"cycles": 5,
+"mode": "AbsoluteX",
+"name": "SHY",
+"page_penalty": false
+},
+"9D": {
+"cycles": 5,
+"mode": "AbsoluteX",
+"name": "STA",
+"page_penalty": false
+},
+"9E": {
+"cycles": 5,
+"mode": "AbsoluteY",
+"name": "SHX",
+"page_penalty": false
+},
+"9F": {
+"cycles": 5,
+"mode": "AbsoluteY",
+"name": "SHA",
+"page_penalty": false
+},
+"A0": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "LDY",
+"page_penalty": false
+},
+"A1": {
+"cycles": 6,
+"mode": "IndirectX",
+"name": "LDA",
+"page_penalty": false
+},
+"A2": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "LDX",
+"page_penalty": false
+},
+"A3": {
+"cycles": 6,
+"mode": "IndirectX",
+"name": "LAX",
+"page_penalty": false
+},
+"A4": {
+"cycles": 3,
+"mode": "ZeroPage",
+"name": "LDY",
+"page_penalty": false
+},
+"A5": {
+"cycles": 3,
+"mode": "ZeroPage",
+"name": "LDA",
+"page_penalty": false
+},
+"A6": {
+"cycles": 3,
+"mode": "ZeroPage",
+"name": "LDX",
+"page_penalty": false
+},
+"A7": {
+"cycles": 3,
+"mode": "ZeroPage",
+"name": "LAX",
+"page_penalty": false
+},
+"A8": {
+"cycles": 2,
+"mode": "Implied",
+"name": "TAY",
+"page_penalty": false
+},
+"A9": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "LDA",
+"page_penalty": false
+},
+"AA": {
+"cycles": 2,
+"mode": "Implied",
+"name": "TAX",
+"page_penalty": false
+},
+"AB": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "LXA",
+"page_penalty": false
+},
+"AC": {
+"cycles": 4,
+"mode": "Absolute",
+"name": "LDY",
+"page_penalty": false
+},
+"AD": {
+"cycles": 4,
+"mode": "Absolute",
+"name": "LDA",
+"page_penalty": false
+},
+"AE": {
+"cycles": 4,
+"mode": "Absolute",
+"name": "LDX",
+"page_penalty": false
+},
+"AF": {
+"cycles": 4,
+"mode": "Absolute",
+"name": "LAX",
+"page_penalty": false
+},
+"B0": {
+"cycles": 2,
+"mode": "Relative",
+"name": "BCS",
+"page_penalty": false
+},
+"B1": {
+"cycles": 5,
+"mode": "IndirectY",
+"name": "LDA",
+"page_penalty": true
+},
+"B2": {
+"cycles": 2,
+"mode": "Implied",
+"name": "JAM",
+"page_penalty": false
+},
+"B3": {
+"cycles": 5,
+"mode": "IndirectY",
+"name": "LAX",
+"page_penalty": true
+},
+"B4": {
+"cycles": 4,
+"mode": "ZeroPageX",
+"name": "LDY",
+"page_penalty": false
+},
+"B5": {
+"cycles": 4,
+"mode": "ZeroPageX",
+"name": "LDA",
+"page_penalty": false
+},
+"B6": {
+"cycles": 4,
+"mode": "ZeroPageY",
+"name": "LDX",
+"page_penalty": false
+},
+"B7": {
+"cycles": 4,
+"mode": "ZeroPageY",
+"name": "LAX",
+"page_penalty": false
+},
+"B8": {
+"cycles": 2,
+"mode": "Implied",
+"name": "CLV",
+"page_penalty": false
+},
+"B9": {
+"cycles": 4,
+"mode": "AbsoluteY",
+"name": "LDA",
+"page_penalty": true
+},
+"BA": {
+"cycles": 2,
+"mode": "Implied",
+"name": "TSX",
+"page_penalty": false
+},
+"BB": {
+"cycles": 4,
+"mode": "AbsoluteY",
+"name": "LAS",
+"page_penalty": true
+},
+"BC": {
+"cycles": 4,
+"mode": "AbsoluteX",
+"name": "LDY",
+"page_penalty": true
+},
+"BD": {
+"cycles": 4,
+"mode": "AbsoluteX",
+"name": "LDA",
+"page_penalty": true
+},
+"BE": {
+"cycles": 4,
+"mode": "AbsoluteY",
+"name": "LDX",
+"page_penalty": true
+},
+"BF": {
+"cycles": 4,
+"mode": "AbsoluteY",
+"name": "LAX",
+"page_penalty": true
+},
+"C0": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "CPY",
+"page_penalty": false
+},
+"C1": {
+"cycles": 6,
+"mode": "IndirectX",
+"name": "CMP",
+"page_penalty": false
+},
+"C2": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "NOP",
+"page_penalty": false
+},
+"C3": {
+"cycles": 8,
+"mode": "IndirectX",
+"name": "DCP",
+"page_penalty": false
+},
+"C4": {
+"cycles": 3,
+"mode": "ZeroPage",
+"name": "CPY",
+"page_penalty": false
+},
+"C5": {
+"cycles": 3,
+"mode": "ZeroPage",
+"name": "CMP",
+"page_penalty": false
+},
+"C6": {
+"cycles": 5,
+"mode": "ZeroPage",
+"name": "DEC",
+"page_penalty": false
+},
+"C7": {
+"cycles": 5,
+"mode": "ZeroPage",
+"name": "DCP",
+"page_penalty": false
+},
+"C8": {
+"cycles": 2,
+"mode": "Implied",
+"name": "INY",
+"page_penalty": false
+},
+"C9": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "CMP",
+"page_penalty": false
+},
+"CA": {
+"cycles": 2,
+"mode": "Implied",
+"name": "DEX",
+"page_penalty": false
+},
+"CB": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "SBX",
+"page_penalty": false
+},
+"CC": {
+"cycles": 4,
+"mode": "Absolute",
+"name": "CPY",
+"page_penalty": false
+},
+"CD": {
+"cycles": 4,
+"mode": "Absolute",
+"name": "CMP",
+"page_penalty": false
+},
+"CE": {
+"cycles": 6,
+"mode": "Absolute",
+"name": "DEC",
+"page_penalty": false
+},
+"CF": {
+"cycles": 6,
+"mode": "Absolute",
+"name": "DCP",
+"page_penalty": false
+},
+"D0": {
+"cycles": 2,
+"mode": "Relative",
+"name": "BNE",
+"page_penalty": false
+},
+"D1": {
+"cycles": 5,
+"mode": "IndirectY",
+"name": "CMP",
+"page_penalty": true
+},
+"D2": {
+"cycles": 2,
+"mode": "Implied",
+"name": "JAM",
+"page_penalty": false
+},
+"D3": {
+"cycles": 8,
+"mode": "IndirectY",
+"name": "DCP",
+"page_penalty": false
+},
+"D4": {
+"cycles": 4,
+"mode": "ZeroPageX",
+"name": "NOP",
+"page_penalty": false
+},
+"D5": {
+"cycles": 4,
+"mode": "ZeroPageX",
+"name": "CMP",
+"page_penalty": false
+},
+"D6": {
+"cycles": 6,
+"mode": "ZeroPageX",
+"name": "DEC",
+"page_penalty": false
+},
+"D7": {
+"cycles": 6,
+"mode": "ZeroPageX",
+"name": "DCP",
+"page_penalty": false
+},
+"D8": {
+"cycles": 2,
+"mode": "Implied",
+"name": "CLD",
+"page_penalty": false
+},
+"D9": {
+"cycles": 4,
+"mode": "AbsoluteY",
+"name": "CMP",
+"page_penalty": true
+},
+"DA": {
+"cycles": 2,
+"mode": "Implied",
+"name": "NOP",
+"page_penalty": false
+},
+"DB": {
+"cycles": 7,
+"mode": "AbsoluteY",
+"name": "DCP",
+"page_penalty": false
+},
+"DC": {
+"cycles": 4,
+"mode": "AbsoluteX",
+"name": "NOP",
+"page_penalty": true
+},
+"DD": {
+"cycles": 4,
+"mode": "AbsoluteX",
+"name": "CMP",
+"page_penalty": true
+},
+"DE": {
+"cycles": 7,
+"mode": "AbsoluteX",
+"name": "DEC",
+"page_penalty": false
+},
+"DF": {
+"cycles": 7,
+"mode": "AbsoluteX",
+"name": "DCP",
+"page_penalty": false
+},
+"E0": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "CPX",
+"page_penalty": false
+},
+"E1": {
+"cycles": 6,
+"mode": "IndirectX",
+"name": "SBC",
+"page_penalty": false
+},
+"E2": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "NOP",
+"page_penalty": false
+},
+"E3": {
+"cycles": 8,
+"mode": "IndirectX",
+"name": "ISC",
+"page_penalty": false
+},
+"E4": {
+"cycles": 3,
+"mode": "ZeroPage",
+"name": "CPX",
+"page_penalty": false
+},
+"E5": {
+"cycles": 3,
+"mode": "ZeroPage",
+"name": "SBC",
+"page_penalty": false
+},
+"E6": {
+"cycles": 5,
+"mode": "ZeroPage",
+"name": "INC",
+"page_penalty": false
+},
+"E7": {
+"cycles": 5,
+"mode": "ZeroPage",
+"name": "ISC",
+"page_penalty": false
+},
+"E8": {
+"cycles": 2,
+"mode": "Implied",
+"name": "INX",
+"page_penalty": false
+},
+"E9": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "SBC",
+"page_penalty": false
+},
+"EA": {
+"cycles": 2,
+"mode": "Implied",
+"name": "NOP",
+"page_penalty": false
+},
+"EB": {
+"cycles": 2,
+"mode": "Immediate",
+"name": "USBC",
+"page_penalty": false
+},
+"EC": {
+"cycles": 4,
+"mode": "Absolute",
+"name": "CPX",
+"page_penalty": false
+},
+"ED": {
+"cycles": 4,
+"mode": "Absolute",
+"name": "SBC",
+"page_penalty": false
+},
+"EE": {
+"cycles": 6,
+"mode": "Absolute",
+"name": "INC",
+"page_penalty": false
+},
+"EF": {
+"cycles": 6,
+"mode": "Absolute",
+"name": "ISC",
+"page_penalty": false
+},
+"F0": {
+"cycles": 2,
+"mode": "Relative",
+"name": "BEQ",
+"page_penalty": false
+},
+"F1": {
+"cycles": 5,
+"mode": "IndirectY",
+"name": "SBC",
+"page_penalty": true
+},
+"F2": {
+"cycles": 2,
+"mode": "Implied",
+"name": "JAM",
+"page_penalty": false
+},
+"F3": {
+"cycles": 8,
+"mode": "IndirectY",
+"name": "ISC",
+"page_penalty": false
+},
+"F4": {
+"cycles": 4,
+"mode": "ZeroPageX",
+"name": "NOP",
+"page_penalty": false
+},
+"F5": {
+"cycles": 4,
+"mode": "ZeroPageX",
+"name": "SBC",
+"page_penalty": false
+},
+"F6": {
+"cycles": 6,
+"mode": "ZeroPageX",
+"name": "INC",
+"page_penalty": false
+},
+"F7": {
+"cycles": 6,
+"mode": "ZeroPageX",
+"name": "ISC",
+"page_penalty": false
+},
+"F8": {
+"cycles": 2,
+"mode": "Implied",
+"name": "SED",
+"page_penalty": false
+},
+"F9": {
+"cycles": 4,
+"mode": "AbsoluteY",
+"name": "SBC",
+"page_penalty": true
+},
+"FA": {
+"cycles": 2,
+"mode": "Implied",
+"name": "NOP",
+"page_penalty": false
+},
+"FB": {
+"cycles": 7,
+"mode": "AbsoluteY",
+"name": "ISC",
+"page_penalty": false
+},
+"FC": {
+"cycles": 4,
+"mode": "AbsoluteX",
+"name": "NOP",
+"page_penalty": true
+},
+"FD": {
+"cycles": 4,
+"mode": "AbsoluteX",
+"name": "SBC",
+"page_penalty": true
+},
+"FE": {
+"cycles": 7,
+"mode": "AbsoluteX",
+"name": "INC",
+"page_penalty": false
+},
+"FF": {
+"cycles": 7,
+"mode": "AbsoluteX",
+"name": "ISC",
+"page_penalty": false
+}
+}
