@@ -92,6 +92,21 @@ class Cassette:
 #     then a ~160-pulse end run and the inter-block gap/leader.
 #   * Data source: tape buffer via pointer $E3/$E4 (header block starts
 #     at $027A: 01, 00, 04, 04, 04, filename, spaces...).
+#
+# Block/copy law (milestone 37, [C] empirical, SAVE"PROG" of a typed
+# 10 PRINT"HI" line): every block is written TWICE — the kernal is
+# called with $FD=2 and each copy decrements it.  Copy 1 serializes the
+# countdown units $89..$81 (bit 7 set), copy 2 the same units as
+# $09..$01.  Block sources come from $F7/$F8 (reloaded per copy):
+#   1. header copy 1 (countdown $89..): leader 54271, 192 data units,
+#   2. header copy 2 (countdown $09..): leader 10751, same 192 units,
+#   3. program copy 1 (countdown $89..): RAM from $0400 up to the
+#      program end (BASIC start/end), a SHORT block (<192 units),
+#   4. program copy 2 (countdown $09..): same short block again.
+# Header data layout: 01, start lo/hi ($00,$04 = $0400), end lo/hi
+# ($0E,$04 = $040E), then the filename, then $20 padding.  The final
+# unit of every copy = XOR of the copy's data bytes (the $F6/$0265
+# unit law of milestone 35), followed by a ~160-pulse end run.
 # ---------------------------------------------------------------------------
 
 T2_LEADER = 0x78     # leader pulse latch
@@ -170,3 +185,51 @@ def checksum_trailers(values):
         out.append((t, 1 - t))
         ck ^= 1 - t
     return out
+
+
+# ---------------------------------------------------------------------------
+# PET 2001 tape container format "PTAP" v1 (milestone 37).
+#
+# A container stores the exact pulse stream the ROM kernal produced for
+# one SAVE, as the per-pulse T2 latch values the ROM wrote ($E848/$E849):
+# that is the ROM's own width command per pulse and reproduces the
+# waveform exactly (leader $78 / data-0 $60 / data-1 $B0 / marker
+# $0110, plus the two one-shot gap timers $3400/$3410 before the
+# leader).  Layout, all integers little-endian:
+#
+#   offset 0   4s  magic b"PTAP"
+#   offset 4   u16 version (1)
+#   offset 6   u32 pulse count N
+#   offset 10  N x u16 latch values
+# ---------------------------------------------------------------------------
+
+CONTAINER_MAGIC = b"PTAP"
+CONTAINER_VERSION = 1
+
+
+def encode_container(latches):
+    """Encode a captured latch stream into a PTAP container (bytes)."""
+    out = bytearray(CONTAINER_MAGIC)
+    out += CONTAINER_VERSION.to_bytes(2, "little")
+    out += len(latches).to_bytes(4, "little")
+    for v in latches:
+        out += (v & 0xFFFF).to_bytes(2, "little")
+    return bytes(out)
+
+
+def decode_container(data):
+    """Decode a PTAP container back into its latch stream (list of u16).
+
+    Raises ValueError on a bad magic, unsupported version, or a size
+    that does not match the declared pulse count.
+    """
+    if len(data) < 10 or data[:4] != CONTAINER_MAGIC:
+        raise ValueError("not a PTAP container")
+    version = int.from_bytes(data[4:6], "little")
+    if version != CONTAINER_VERSION:
+        raise ValueError(f"unsupported PTAP version {version}")
+    n = int.from_bytes(data[6:10], "little")
+    if len(data) != 10 + 2 * n:
+        raise ValueError(f"PTAP size {len(data)} != 10 + 2*{n}")
+    return [int.from_bytes(data[10 + 2 * i:12 + 2 * i], "little")
+            for i in range(n)]

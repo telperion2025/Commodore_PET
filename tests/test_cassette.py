@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from pet.cassette import (  # noqa: E402
     T2_LEADER, T2_SHORT, T2_LONG, T2_MARKER,
     split_units, decode_unit, checksum_trailers,
+    encode_container, decode_container,
 )
 from pet.rom_loader import load_pet2001_roms  # noqa: E402
 from pet.bus_2001 import Bus2001  # noqa: E402
@@ -269,3 +270,187 @@ class TestMotorRelay(unittest.TestCase):
         """motor_w keeps an interface for later CBM models but nothing
         in a 2001 SAVE ever changes it (PB4 constant 1)."""
         self.assertEqual(TestSavePulseLaw.bus.cassette.motor, True)
+
+
+def _capture_program_save():
+    """SAVE a real BASIC program and capture the full pulse stream.
+
+    Types 10 PRINT"HI" then SAVE"PROG" and runs long enough for all
+    four copies (header x2, program x2; the block-copy law).
+    """
+    img, char = load_pet2001_roms(ROMS)
+    bus = Bus2001(img, char)
+    m = Machine2001(bus)
+    m.run(300000)
+    m.type_text('10 PRINT"HI"\r', hold=60000, gap=8000)
+    m.type_text('SAVE"PROG"\r', hold=60000, gap=8000)
+    m.run(300000)
+
+    t2lo = [0]
+    pulses = []
+    orig_w = bus._io_write
+
+    def spy(addr, val):
+        if addr == 0xE848:
+            t2lo[0] = val
+        elif addr == 0xE849:
+            pulses.append((val << 8) | t2lo[0])
+        orig_w(addr, val)
+    bus._io_write = spy
+
+    bus.cassette_sense_1 = True  # PLAY & RECORD pressed on tape #1
+    m.run(6_500_000)
+    return bus, pulses
+
+
+class TestSaveProgramContainer(unittest.TestCase):
+    """Milestone 37: SAVE a BASIC program into a PTAP container.
+
+    The full-copy law [C]: header block written twice (countdowns
+    $89.. then $09..), then the program block written twice.  Header
+    data = 01, start lo/hi, end lo/hi, filename, spaces; the program
+    copy carries the raw RAM bytes from $0400 to the program end and
+    is a SHORT block; every copy ends with an XOR-of-data unit.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bus, cls.pulses = _capture_program_save()
+        cls.container = encode_container(cls.pulses)
+        # decode the container back and work from that stream only
+        cls.latches = decode_container(cls.container)
+        cls.leader, cls.units = split_units(cls.latches)
+        vals = []
+        for u in cls.units:
+            try:
+                vals.append(decode_unit(u)[0])
+            except ValueError:
+                vals.append(None)
+        cls.values = vals
+
+    def _copy(self, i0):
+        """Countdown, data values and XOR unit of the copy at i0."""
+        countdown = self.values[i0:i0 + 9]
+        end = i0 + 9
+        data = []
+        while self.values[end] is not None:
+            data.append(self.values[end])
+            end += 1
+        xor_unit = data.pop()  # last unit = XOR of the data bytes
+        return countdown, data, xor_unit
+
+    def test_container_round_trip(self):
+        """encode/decode are exact inverses; header fields correct."""
+        self.assertEqual(decode_container(self.container), self.pulses)
+        self.assertEqual(self.container[:4], b"PTAP")
+        self.assertEqual(int.from_bytes(self.container[4:6], "little"), 1)
+        n = int.from_bytes(self.container[6:10], "little")
+        self.assertEqual(n, len(self.pulses))
+        self.assertEqual(len(self.container), 10 + 2 * n)
+
+    def test_container_file_round_trip(self):
+        """The container survives a write/read through a real file."""
+        import tempfile, os
+        with tempfile.NamedTemporaryFile(suffix=".ptap", delete=False) as f:
+            path = f.name
+            f.write(self.container)
+        try:
+            with open(path, "rb") as f:
+                back = decode_container(f.read())
+            self.assertEqual(back, self.pulses)
+        finally:
+            os.unlink(path)
+
+    def test_decode_container_rejects_garbage(self):
+        for bad in (b"", b"XXXX" + b"\x00" * 20, self.container[:-2]):
+            with self.assertRaises(ValueError):
+                decode_container(bad)
+
+    def test_four_copies(self):
+        """SAVE emits header x2 then program x2 with the copy law."""
+        v = self.values
+        i89 = [i for i, x in enumerate(v) if x == 0x89]
+        self.assertEqual(len(i89), 2, "two first-copies ($89 countdown)")
+        # copy boundaries: 0 (header 1), after header copies (program 1)
+        c1, hdr1, hx1 = self._copy(0)
+        c2, hdr2, hx2 = self._copy(i89[0] + 0)  # placeholder, fixed below
+        # locate the second-copy countdowns ($09) that START a copy
+        starts = [i for i, x in enumerate(v)
+                  if x == 0x09 and i > 0 and v[i - 1] is None]
+        self.assertEqual(len(starts), 2, "two second-copies ($09 countdown)")
+        self.assertEqual(c1, [0x89, 0x88, 0x87, 0x86, 0x85,
+                             0x84, 0x83, 0x82, 0x81])
+        c2, hdr2, hx2 = self._copy(starts[0])
+        self.assertEqual(c2, list(range(0x09, 0x00, -1)))
+        # program copies
+        c3, prog1, px1 = self._copy(i89[1])
+        c4, prog2, px2 = self._copy(starts[1])
+        self.assertEqual(c3, c1)
+        self.assertEqual(c4, c2)
+        # copies are identical
+        self.assertEqual(hdr1, hdr2)
+        self.assertEqual(prog1, prog2)
+        self.assertEqual((hx1, px1), (hx2, px2))
+
+    def test_header_content(self):
+        """Header block: 01, start $0400, end = program end, "PROG"."""
+        v = self.values
+        hdr = v[9:9 + 192]
+        self.assertEqual(hdr[0], 0x01)
+        self.assertEqual(hdr[1:3], [0x00, 0x04])   # start = $0400
+        end = hdr[3] | (hdr[4] << 8)
+        self.assertEqual(end, 0x0400 + len(self._prog_data()))
+        self.assertEqual(hdr[5:9], [ord(c) for c in "PROG"])
+        self.assertEqual(hdr[9:], [0x20] * (192 - 9))
+        # header must equal the tape buffer in RAM
+        ram = [self.bus.read(0x027A + i) for i in range(192)]
+        self.assertEqual(hdr, ram)
+        # XOR unit of the header copy
+        x = 0
+        for b in ram:
+            x ^= b
+        self.assertEqual(v[9 + 192], x)
+
+    def _prog_data(self):
+        v = self.values
+        i89 = [i for i, x in enumerate(v) if x == 0x89]
+        data = []
+        end = i89[1] + 9
+        while v[end] is not None:
+            data.append(v[end])
+            end += 1
+        data.pop()  # drop XOR unit
+        return data
+
+    def test_program_content(self):
+        """Program copy = raw RAM $0400..program end + XOR unit."""
+        prog = self._prog_data()
+        ram = [self.bus.read(0x0400 + i) for i in range(len(prog))]
+        self.assertEqual(prog, ram)
+        self.assertLess(len(prog), 192, "short final block")
+        # the line itself: 00 0B 04 (link), 0A 00 (line 10), 99 "HI" 00
+        self.assertEqual(prog[0:3], [0x00, 0x0B, 0x04])
+        self.assertEqual(prog[3:5], [0x0A, 0x00])       # line number 10
+        self.assertEqual(prog[5], 0x99)                # PRINT token
+        self.assertEqual(prog[6:9], [0x22, 0x48, 0x49])  # "HI
+        self.assertEqual(prog[9], 0x22)
+        self.assertEqual(prog[10:13], [0x00, 0x00, 0x00])  # end of program
+        # XOR unit
+        x = 0
+        for b in prog:
+            x ^= b
+        v = self.values
+        i89 = [i for i, y in enumerate(v) if y == 0x89]
+        end = i89[1] + 9 + len(prog)
+        self.assertEqual(v[end], x)
+
+    def test_end_runs(self):
+        """Each copy ends with a ~160-pulse end run; the leader between
+        the header pair and the program pair (with its $3400/$3410 gap
+        timers) appears as one long non-38 unit."""
+        ends = [len(u) for u in self.units if len(u) == 160]
+        self.assertEqual(len(ends), 4, "four end runs, one per copy")
+        longs = [u for u in self.units if len(u) > 1000]
+        self.assertEqual(len(longs), 1, "one inter-pair leader")
+        self.assertEqual(longs[0][0], 0x3410)  # gap timer, then leader
+        self.assertTrue(all(v == 0x78 for v in longs[0][1:]))
