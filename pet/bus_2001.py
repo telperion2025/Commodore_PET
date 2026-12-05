@@ -34,12 +34,13 @@ class Bus2001(Bus):
         self.sync = 0
 
         # ---- cassette (S3) ----
-        # Device-1 cassette sense on PIA1 PA bit 4 (mask $10): the kernal
-        # sense wait at $F85D does BIT $E810 and spins while the bit is
-        # SET — PLAY pressed pulls the line LOW [C, empirical: with the
-        # bit hardwired high the $F851 wait never exits].  Device 2
-        # would be bit 5 (mask $20); not wired [TBD].
+        # Cassette sense lines on PIA1 PA (milestones 35/36): the
+        # kernal sense wait at $F85D does BIT $E810 (mask $10 device 1 /
+        # $20 device 2) and spins while the bit is SET — PLAY pressed
+        # pulls the line LOW [C, empirical: with the bit hardwired high
+        # the wait never exits].  Device 1 = PA bit 4, device 2 = PA bit 5.
         self.cassette_sense_1 = False
+        self.cassette_sense_2 = False
 
     # ---- keyboard matrix helpers ----
     def set_key_matrix(self, rows):
@@ -50,10 +51,12 @@ class Bus2001(Bus):
         m_key = self.pia1.ora & 0x0F
         # upper nibble: cassette sense (bit4/5), EOI (bit6), diag (bit7) all
         # neutral/high for a diskless machine, EXCEPT the cassette
-        # sense bit: PLAY pressed on device 1 pulls PA bit 4 low.
+        # sense bits: PLAY pressed on device 1/2 pulls PA bit 4/5 low.
         v = m_key | 0xF0
         if self.cassette_sense_1:
             v &= ~0x10
+        if self.cassette_sense_2:
+            v &= ~0x20
         return v
 
     def _pia1_pa_w(self, val):
@@ -127,7 +130,13 @@ class Bus2001(Bus):
             self.pia2.write(offset & 0x03, value)
         if offset & 0x40:
             self.via.write(offset & 0x0F, value)
-            # VIA PB3 = cassette write, PB4 = motor
+            # VIA PB3 = cassette write; PB4 = cassette-2 motor line.
+            # [C, milestone 36] Across a full captured SAVE the ROM
+            # writes ORB 41513 times and PB4 is constant 1 — the 2001
+            # has no motor relay and the kernal never drives it (the
+            # user presses PLAY & RECORD mechanically); PB5 toggling in
+            # the log is the video-sync input read back by the
+            # LDA $E840 / EOR #$08 / STA $E840 read-modify-write.
             if (offset & 0x0F) == 0:
                 self.cassette.write((value >> 3) & 1)
                 self.cassette.motor_w((value >> 4) & 1)

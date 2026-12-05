@@ -49,6 +49,7 @@ def _capture():
 
     t2lo = [0]
     pulses = []
+    orb_writes = []
     orig_w = bus._io_write
 
     def spy(addr, val):
@@ -56,12 +57,14 @@ def _capture():
             t2lo[0] = val
         elif addr == 0xE849:
             pulses.append((cyc[0], (val << 8) | t2lo[0]))
+        elif addr == 0xE840:
+            orb_writes.append(val)
         orig_w(addr, val)
     bus._io_write = spy
 
     bus.cassette_sense_1 = True  # press PLAY & RECORD on tape #1
     m.run(3_800_000)
-    return bus, pulses
+    return bus, pulses, orb_writes
 
 
 class TestSavePulseLaw(unittest.TestCase):
@@ -69,7 +72,7 @@ class TestSavePulseLaw(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.bus, cls.pulses = _capture()
+        cls.bus, cls.pulses, cls.orb_writes = _capture()
         latches = [v for _, v in cls.pulses]
         cls.latches = latches
         cls.leader, cls.units = split_units(latches)
@@ -187,3 +190,82 @@ class TestSavePulseLaw(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestMotorSenseLines(unittest.TestCase):
+    """Milestone 36: sense lines (PA4/PA5) and the absent motor relay."""
+
+    def _fresh_pa(self, sense_1=False, sense_2=False):
+        img, char = load_pet2001_roms(ROMS)
+        bus = Bus2001(img, char)
+        bus.cassette_sense_1 = sense_1
+        bus.cassette_sense_2 = sense_2
+        return bus._pia1_pa_r()
+
+    def test_sense_default_high(self):
+        """Both sense bits float high with no button pressed."""
+        pa = self._fresh_pa()
+        self.assertEqual(pa & 0x10, 0x10)
+        self.assertEqual(pa & 0x20, 0x20)
+
+    def test_sense_1_active_low(self):
+        """Device-1 PLAY pressed clears PA bit 4 only."""
+        pa = self._fresh_pa(sense_1=True)
+        self.assertEqual(pa & 0x10, 0)
+        self.assertEqual(pa & 0x20, 0x20)
+
+    def test_sense_2_active_low(self):
+        """Device-2 PLAY pressed clears PA bit 5 only."""
+        pa = self._fresh_pa(sense_2=True)
+        self.assertEqual(pa & 0x10, 0x10)
+        self.assertEqual(pa & 0x20, 0)
+
+    def test_sense_both(self):
+        pa = self._fresh_pa(sense_1=True, sense_2=True)
+        self.assertEqual(pa & 0x30, 0)
+
+class TestMotorRelay(unittest.TestCase):
+    """[C] Milestone 36: the 2001 kernal never drives a motor relay.
+    Shares the single SAVE capture with TestSavePulseLaw by reusing its
+    class fixtures (alphabetical order runs it after the capture)."""
+
+    @classmethod
+    def setUpClass(cls):
+        # ensure the shared capture exists (may already be done)
+        if not hasattr(TestSavePulseLaw, "bus"):
+            TestSavePulseLaw.setUpClass()
+
+    def test_motor_line_never_driven(self):
+        """PB4 (cassette-2 motor) constant across all ORB writes of the
+        captured SAVE; only PB3 (write) and PB5 (sync read-back) vary."""
+        writes = TestSavePulseLaw.orb_writes
+        self.assertGreater(len(writes), 40000)
+        self.assertTrue(all((w >> 4) & 1 for w in writes),
+                        "PB4 (cassette-2 motor) must stay constant 1")
+        varying = set()
+        for w in writes:
+            varying |= {b for b in range(8) if (w ^ writes[0]) >> b & 1}
+        self.assertEqual(varying, {3, 5},
+                         "only PB3 (write) and PB5 (sync read-back) toggle")
+
+    def test_cassette_records_write_bit(self):
+        """The Cassette instance records the ORB bit-3 pulse stream.
+        Law [C]: every tape pulse is one ORB write with bit 3 toggled
+        (EOR #$08), so the stream alternates; the only non-alternating
+        writes are the ~406 pre-roll writes before pulsing starts
+        (sense wait / setup) and a couple of block-boundary writes."""
+        bits = TestSavePulseLaw.bus.cassette.out_bits
+        pulses = TestSavePulseLaw.pulses
+        self.assertGreater(len(pulses), 70000)
+        self.assertLessEqual(len(bits) - len(pulses), 500)
+        bad = [i for i in range(len(bits) - 1)
+               if bits[i] ^ bits[i + 1] != 1]
+        pre = [i for i in bad if i < 500]
+        rest = [i for i in bad if i >= 500]
+        self.assertLessEqual(len(pre), 500)   # pre-roll setup writes
+        self.assertLessEqual(len(rest), 4)    # block-boundary hiccups
+
+    def test_motor_state_inert(self):
+        """motor_w keeps an interface for later CBM models but nothing
+        in a 2001 SAVE ever changes it (PB4 constant 1)."""
+        self.assertEqual(TestSavePulseLaw.bus.cassette.motor, True)

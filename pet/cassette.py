@@ -3,6 +3,20 @@
 Records bits written via VIA PB3 and feeds bits back via PIA1 CA1.
 Full pulse-law decoding is captured in S3; this module provides the
 hardware-facing interface (motor, sense, read/write) used by the bus.
+
+Motor/sense line law (milestone 36, [C] empirical from a full traced
+SAVE on the booted 2001 kernal):
+  * Sense: PIA1 PA ($E810) bit 4 = cassette #1, bit 5 = cassette #2,
+    active LOW (PLAY pressed).  The kernal wait at $F85D spins while
+    the masked bit is SET.  Modelled as bus.cassette_sense_1/_2.
+  * Motor: the 2001 has NO motor relay.  VIA PB bit 4 is the
+    cassette-#2 motor line in the port tables, but across all 41513
+    ORB writes of a captured SAVE it is constant 1 — the kernal never
+    drives it; the user presses PLAY & RECORD mechanically.  PB5
+    "toggling" in the write log is the video-sync INPUT read back by
+    the $FC11 LDA $E840 / EOR #$08 / STA $E840 read-modify-write.
+    Cassette.motor_w is kept as an inert interface for later CBM
+    models that do have a relay.
 """
 
 class Cassette:
