@@ -594,3 +594,100 @@ class TestTapeReader(unittest.TestCase):
         with self.assertRaises(ValueError):
             read_tape(single)
 
+
+
+class TestTapeRoundTrip(unittest.TestCase):
+    """Milestone 39: SAVE on one machine, LOAD on another ([C])."""
+
+    @classmethod
+    def setUpClass(cls):
+        img, char = load_pet2001_roms(ROMS)
+        # --- machine A: SAVE "PROG" ---
+        cls.bus_a = Bus2001(img, char)
+        cls.m_a = Machine2001(cls.bus_a)
+        cls.m_a.run(300000)
+        cls.m_a.type_text('10 PRINT"HI"\r', hold=60000, gap=8000)
+        cls.m_a.type_text('SAVE"PROG"\r', hold=60000, gap=8000)
+        cls.m_a.run(300000)
+        t2lo = [0]
+        latches = []
+        orig_w = cls.bus_a._io_write
+
+        def spy(addr, val):
+            if addr == 0xE848:
+                t2lo[0] = val
+            elif addr == 0xE849:
+                latches.append((val << 8) | t2lo[0])
+            orig_w(addr, val)
+        cls.bus_a._io_write = spy
+        cls.bus_a.cassette_sense_1 = True
+        cls.m_a.run(7_000_000)
+        cls.bus_a._io_write = orig_w
+        cls.latches = latches
+        # --- machine B: LOAD "PROG" from that tape ---
+        cls.bus_b = Bus2001(img, char)
+        cls.m_b = Machine2001(cls.bus_b)
+        cls.m_b.run(300000)
+        cls.m_b.type_text('LOAD"PROG"\r', hold=60000, gap=8000)
+        cls.m_b.run(200000)
+        cls.bus_b.play_tape(latches)
+        cls.bus_b.cassette_sense_1 = True
+        cls.m_b.run(7_000_000)
+
+    def test_program_round_trips(self):
+        """The loaded program is byte-identical to the saved one."""
+        ram_a = [self.bus_a.read(0x0400 + i) for i in range(16)]
+        ram_b = [self.bus_b.read(0x0400 + i) for i in range(16)]
+        self.assertEqual(ram_b, ram_a)
+        self.assertEqual(ram_b[:11],
+                         [0x00, 0x0B, 0x04, 0x0A, 0x00, 0x99,
+                          0x22, 0x48, 0x49, 0x22, 0x00])
+
+    def test_load_screen_sequence(self):
+        """SEARCHING / FOUND PROG / LOADING / READY all appear."""
+        scr = self.m_b.screen_text()
+        self.assertIn("SEARCHING FOR PROG", scr)
+        self.assertIn("FOUND PROG", scr)
+        self.assertIn("LOADING", scr)
+        self.assertIn("READY.", scr)
+
+    def test_search_buffer_retained(self):
+        """The header search buffer still holds machine A's template."""
+        hdr = [self.bus_b.read(0x027A + i) for i in range(9)]
+        self.assertEqual(hdr, [0x01, 0x00, 0x04, 0x0E, 0x04,
+                               0x50, 0x52, 0x4F, 0x47])  # P R O G
+
+    def test_read_line_idles_high(self):
+        """[C] The write/read line idles HIGH before any pulse."""
+        bus = Bus2001(*load_pet2001_roms(ROMS))
+        self.assertEqual(bus.cassette_read, 0)
+        bus.play_tape([T2_LEADER])
+        self.assertEqual(bus.cassette_read, 1)
+
+    def test_gap_latch_holds_line(self):
+        """[C] The $3400 motor-start gap does not toggle the line."""
+        bus = Bus2001(*load_pet2001_roms(ROMS))
+        bus.play_tape([0x3400, T2_LEADER, T2_LEADER])
+        # the gap is 0x3400 + 56 cycles; tick past it
+        bus.tick(0x3400 + 200)
+        self.assertEqual(bus.cassette_read, 1)   # no phantom toggle
+        bus.tick(100)                            # only the first pulse
+        self.assertEqual(bus.cassette_read, 0)
+        bus.tick(500)                            # second pulse
+        self.assertEqual(bus.cassette_read, 1)
+
+    def test_no_tape_never_loads(self):
+        """LOAD with no tape attached keeps SEARCHING forever."""
+        img, char = load_pet2001_roms(ROMS)
+        bus = Bus2001(img, char)
+        m = Machine2001(bus)
+        m.run(300000)
+        m.type_text('LOAD"PROG"\r', hold=60000, gap=8000)
+        m.run(200000)
+        bus.cassette_sense_1 = True
+        m.run(1_000_000)
+        scr = m.screen_text()
+        self.assertIn("SEARCHING FOR PROG", scr)
+        # no READY. after the search starts: the machine is stuck waiting
+        self.assertFalse(scr.split("SEARCHING", 1)[1].strip()
+                         .startswith("READY"))

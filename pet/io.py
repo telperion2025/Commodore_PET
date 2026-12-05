@@ -66,6 +66,24 @@ class PIA:
         if rising == bool(self.crb & 0x02):
             self.crb |= 0x80
 
+    def ca2_w(self, state):
+        """CA2 input strobe (milestone 39).
+
+        [S] The 6821 datasheet makes CRA bit 5 the CA2 direction bit
+        (0 = output, 1 = input); the PET kernal's $34 CRA leaves bit 5
+        set, so CA2 acts as an input line here.  Our model inverts the
+        Motorola b5 semantics (b5 = 1 means *input* here) which
+        empirically gives the falling-edge capture path the cassette
+        load handler needs: the IRQA2 flag (CRA bit 6) is set on the
+        active edge selected by CRA bit 4 (1 = falling edge, the
+        6821's CA2 input edge-select).  Physically the tape read
+        signal reaches the VIA CA2 (IER $A0 = bit 5); the PIA1 path is
+        functionally equivalent in the model.
+        """
+        falling = not bool(state)
+        if falling == bool(self.cra & 0x10):
+            self.cra |= 0x40
+
     def irq(self):
         # 6821 law: the IRQA/IRQB output is asserted when an interrupt FLAG
         # (bit 7 = CA1/CB1, bit 6 = CA2/CB2) is set AND its enable bit is set

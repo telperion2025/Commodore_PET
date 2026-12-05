@@ -9,6 +9,7 @@ from pet.cassette import Cassette
 class Bus2001(Bus):
     def __init__(self, rom_image, char_rom, ram_size=8192, key_rows=None):
         # ram: allocate 32K? Keep simple: 8K at 0x0000; reads outside RAM return 0xFF
+        self.cycles = 0            # bus cycle counter (tape playback)
         self.ram_size = ram_size
         self.ram = bytearray(ram_size)
         self.rom = bytearray(rom_image)  # expected 0x7000
@@ -41,6 +42,10 @@ class Bus2001(Bus):
         # the wait never exits].  Device 1 = PA bit 4, device 2 = PA bit 5.
         self.cassette_sense_1 = False
         self.cassette_sense_2 = False
+
+        # ---- tape playback (milestone 39) ----
+        self.cassette_read = 0      # current read-line level
+        self._tape = None          # [event cycles, position, latches]
 
     # ---- keyboard matrix helpers ----
     def set_key_matrix(self, rows):
@@ -143,6 +148,48 @@ class Bus2001(Bus):
         if self.ieee is not None:
             self.ieee.io_write(offset, value)
 
+    def play_tape(self, latches, overhead=56):
+        """Attach a tape for playback (milestone 39).
+
+        ``latches`` is a SAVE latch stream (one T2 latch value per
+        pulse, as captured in S3 / stored in a PTAP container).  The
+        read line toggles once per pulse, one level period = latch + ``overhead`` cycles, matching the physical pulse periods of
+        the traced SAVE (~154/$60, ~172/$78, ~249/$B0, ~330/$0110).
+        Each level change strobes PIA1 CA2; falling edges set the
+        IRQA2 flag that drives the kernal load handler.
+
+        The motor-start gap latches ($3400/$3410) are the exception:
+        the kernal arms those T2 periods with bare ``STA $E849``
+        ($F8F6) writes and never EORs ORB bit 3, so the physical line
+        holds level through the gap and no edge reaches the read side.
+        Toggling the line for a gap entry phantom-flips the reader's
+        even/odd pulse-pair parity and deadlocks the program-block
+        decode ([S] milestone 39 finding: with the gap entries
+        suppressed, all four block markers land on odd toggle-events,
+        54272/62514/81508/82630, so every data window is a
+        (b,b)/(~b,~b) pulse pair).
+        """
+        events = []
+        t = self.cycles
+        for v in latches:
+            t += (v & 0xFFFF) + overhead
+            events.append(t)
+        self._tape = [events, 0, list(latches)]
+        # Read line idles HIGH [C]: the milestone-36 ORB trace shows the
+        # writer's first EOR #$08 yields ORB bit 3 = 0 ($D7), so the
+        # line sits at 1 before the first pulse.  Starting low shifts
+        # every CA2 window one pulse and garbles the unit decode.
+        self.cassette_read = 1
+
     def tick(self, cycles):
+        self.cycles += cycles
         self.via.tick(cycles)
+        if self._tape is not None:
+            events, pos, latches = self._tape
+            while pos < len(events) and events[pos] <= self.cycles:
+                if latches[pos] < 0x1000:
+                    self.cassette_read ^= 1
+                    self.pia1.ca2_w(self.cassette_read)
+                pos += 1
+            self._tape[1] = pos
         # interrupt line handled by machine
