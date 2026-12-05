@@ -954,3 +954,91 @@ class Test4032TapeRoundTrip(unittest.TestCase):
         self.assertTrue(c[0x78] > 60000)            # leader
         self.assertTrue(c[0xB0] > 1000 and c[0x60] > 1000)
         self.assertTrue(c[0x110] >= 4)               # block markers
+
+
+class Test8032TapeRoundTrip(unittest.TestCase):
+    """Milestone 41: tape round trip on the 8032 (BASIC 4, 80-col
+    business keyboard) [C].
+
+    The BASIC 4 kernal SAVE/LOAD waveform is the same law as the 4032
+    (milestone 48), re-verified on the 8032: the latch stream shows the
+    $3400 motor-start gap, $78 leader, $B0/$60 data pairs, $0110 block
+    markers and one bare-gap entry before the second leader.  play_tape
+    is machine-independent (PIA1 CA2 falling-edge windows + VIA T2
+    watchdog decode unchanged) and replays the capture on a second 8032
+    through the business-keyboard typed LOAD.  RAM $0400 round trips
+    byte-identically (BASIC 4 $AA program tail).
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        from pet.rom_loader import load_pet8032_roms
+        from pet.bus_40xx import Bus40xx
+        from pet.machine import Machine
+        res = load_pet8032_roms(os.path.join(ROMS))
+        if res is None:
+            raise unittest.SkipTest("8032 ROMs not present")
+        cls.img, cls.char = res
+        # --- machine A: SAVE "PROG" (BASIC 4, 80-col) ---
+        cls.bus_a = Bus40xx(cls.img, cls.char, screen_bytes=2048,
+                            ram_size=32768)
+        cls.m_a = Machine(cls.bus_a)
+        cls.m_a.run(20_000_000)
+        cls.m_a.type_text('10 PRINT"HI"\r', hold=60000, gap=8000)
+        cls.m_a.type_text('SAVE"PROG"\r', hold=60000, gap=8000)
+        cls.m_a.run(300_000)
+        t2lo = [0]
+        latches = []
+        orig_w = cls.bus_a._io_write
+
+        def spy(addr, val):
+            if addr == 0xE848:
+                t2lo[0] = val
+            elif addr == 0xE849:
+                latches.append((val << 8) | t2lo[0])
+            orig_w(addr, val)
+        cls.bus_a._io_write = spy
+        cls.bus_a.cassette_sense_1 = True
+        cls.m_a.run(6_500_000)
+        cls.bus_a._io_write = orig_w
+        cls.latches = latches
+        # --- machine B: LOAD "PROG" from that tape ---
+        cls.bus_b = Bus40xx(cls.img, cls.char, screen_bytes=2048,
+                            ram_size=32768)
+        cls.m_b = Machine(cls.bus_b)
+        cls.m_b.run(20_000_000)
+        cls.m_b.type_text('LOAD"PROG"\r', hold=60000, gap=8000)
+        cls.m_b.run(200_000)
+        cls.bus_b.play_tape(latches)
+        cls.bus_b.cassette_sense_1 = True
+        cls.m_b.run(7_000_000)
+
+    def test_program_round_trips(self):
+        """The loaded program is byte-identical to the saved one."""
+        ram_a = [self.bus_a.read(0x0400 + i) for i in range(16)]
+        ram_b = [self.bus_b.read(0x0400 + i) for i in range(16)]
+        self.assertEqual(ram_b, ram_a)
+        self.assertEqual(ram_b[:11],
+                         [0x00, 0x0B, 0x04, 0x0A, 0x00, 0x99,
+                          0x22, 0x48, 0x49, 0x22, 0x00])
+
+    def test_load_screen_sequence(self):
+        """PRESS PLAY / SEARCHING / FOUND PROG / LOADING / READY."""
+        scr = self.m_b.screen_text()
+        self.assertIn("PRESS PLAY ON TAPE", scr)
+        self.assertIn("SEARCHING FOR PROG", scr)
+        self.assertIn("FOUND PROG", scr)
+        self.assertIn("LOADING", scr)
+        self.assertIn("READY.", scr)
+
+    def test_save_latch_law(self):
+        """The 8032 SAVE follows the same BASIC 4 waveform + gap law."""
+        self.assertEqual(self.latches[0], 0x3400)   # motor-start gap
+        gaps = [v for v in self.latches if v >= 0x3000]
+        self.assertEqual(len(gaps), 2)              # start + mid gap
+        self.assertEqual(self.latches[1], 0x78)     # leader follows
+        from collections import Counter
+        c = Counter(self.latches)
+        self.assertTrue(c[0x78] > 60000)            # leader
+        self.assertTrue(c[0xB0] > 1000 and c[0x60] > 1000)
+        self.assertTrue(c[0x110] >= 4)               # block markers
