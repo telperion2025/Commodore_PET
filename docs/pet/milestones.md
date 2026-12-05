@@ -1,0 +1,140 @@
+# Commodore PET Emulator — Milestone Ladder
+
+The S0-S7 stages of `docs/pet/design-spec.md` broken into 96 milestones,
+each with a concrete acceptance test.  Checked items are done on `main`;
+unmarked items are open.  Confidence marks follow the house convention
+([C] confirmed, [S] sourced, [TBD] to be determined).
+
+## S0 — Curation
+
+- [x] **1.** Design spec committed as the first commit (`docs/pet/design-spec.md`)
+- [x] **2.** Curated reference file `resources/pet.md` (zimmers, VICE PETdoc, Dormann suite)
+- [x] **3.** ROM set identification + md5 manifest (`docs/pet/rom-manifest.md`)
+- [x] **4.** Waterloo/SuperPET ROM set fingerprinted and staged
+- [ ] **5.** Port tables deliverable `docs/pet/port-tables.md` (2001 vs 40xx PIA/VIA/CRTC allocation)
+- [ ] **6.** Keyboard matrices extracted (chiclet vs graphics vs business)
+- [ ] **7.** CRTC chip variant + power-up register defaults per model
+- [ ] **8.** Cassette block law captured (pulse widths, checksum, header) from ROM disassembly
+- [ ] **9.** D80 container format fingerprinted (8050/8250 geometry, BAM, directory law)
+- [ ] **10.** S0 exit gate: no open [TBD] left in design-spec sections 1-2
+
+## S1 — 6502 core + Rung A
+
+- [x] **11.** 6502 core: documented opcode set, table-driven, bus-agnostic (`pet6502/core.py`)
+- [x] **12.** Illegal opcode set (LAX/SAX/DCP/ISC/SLO/SRE/RLA/RRA, NOP modes, KIL)
+- [x] **13.** Decimal-mode law per Bruce Clark (ADC/SBC flag semantics)
+- [x] **14.** PIA/VIA models with correct CRA/CRB bit-7 edge law (`pet/io.py`)
+- [x] **15.** Bus2001 memory map (4/8K RAM, screen/char interleave, 2001 ROM layout)
+- [x] **16.** PET screen-code law (0x00-0x1F shifted-letter set) verified by real boot
+- [x] **17.** 2001 cold boot to `*** COMMODORE BASIC ***` / `READY.`
+- [x] **18.** 3032 variant (BASIC 2, authentic banner)
+- [x] **19.** RAM sizing law (7167 bytes free on 8K, etc.)
+- [ ] **20.** Dormann functional suite green as conformance gate (headless checkpoint mode)
+- [ ] **21.** 6502 cycle-count suite pass
+- [ ] **22.** `PRINT 9` → ` 9` via the ROM editor (S1 acceptance gate; needs S2 keys)
+
+## S2 — Keyboard + editor
+
+- [ ] **23.** 2001 chiclet matrix in `pet/keyboard.py` (empirical method proven on the SuperPET)
+- [ ] **24.** Ghost-key law (matrix diode/short behaviour)
+- [ ] **25.** SHIFT / case law through the ROM editor
+- [ ] **26.** 40xx graphics-keyboard matrix
+- [ ] **27.** 8032 business-keyboard matrix (keypad + repeat keys; unshifted set already verified via the Waterloo monitor)
+- [ ] **28.** `type_text` API on the 6502 machines
+- [ ] **29.** Line editor: cursor, insert/delete behaviour verified against ROM
+- [ ] **30.** Screen editor: SHIFT+scroll, HOME/CLR law
+- [ ] **31.** Acceptance: `10 PRINT "HELLO"` / `RUN` on the 2001
+- [ ] **32.** Same acceptance on the 3032
+- [ ] **33.** Same acceptance on the 8032
+- [ ] **34.** Key-matrix unit tests for all three layouts
+
+## S3 — Cassette
+
+- [ ] **35.** ROM SAVE routine capture: pulse law recorded from the write routine (Ace method)
+- [ ] **36.** Datasette motor/sense line model completed (`pet/cassette.py`)
+- [ ] **37.** Tape encode: SAVE a BASIC program to a container from real ROM output
+- [ ] **38.** Tape decode: leader/sync/block/checksum reader
+- [ ] **39.** LOAD round trip on the 2001
+- [ ] **40.** LOAD round trip on the 4032 (BASIC 2 header conventions)
+- [ ] **41.** LOAD round trip on the 8032 (BASIC 4 header conventions)
+- [ ] **42.** VERIFY round trip
+- [ ] **43.** Edge cases: long leader, short block, checksum failure → `?ERROR`
+- [ ] **44.** S3 exit: SAVE/LOAD round trip documented with golden tapes
+
+## S4 — Rung B (4032)
+
+- [x] **45.** 4032 bus (Bus40xx, 32K, 1K screen, I/O remap)
+- [x] **46.** BASIC 2 boot to `READY.`
+- [ ] **47.** 4032 keyboard remap verified (S2 matrix, port tables)
+- [ ] **48.** Tape round trip at 32K (S3 acceptance on Rung B)
+- [ ] **49.** `PRINT 9` + `10 PRINT "HELLO"`/RUN acceptance on 4032
+- [ ] **50.** Port-table conformance test for Rung B vs PETdoc
+
+## S5 — Rung C (8032)
+
+- [x] **51.** 8032 boot (BASIC 4, 2K screen)
+- [x] **52.** Screen decoding for 80-col
+- [ ] **53.** CRTC register model: programmable 80x25 reprogram honored (`pet/crtc.py` real model)
+- [ ] **54.** CRTC power-up defaults per S0 curation
+- [ ] **55.** Screen clear residue rows at boot (CRTC-dependent loop) verified
+- [ ] **56.** Business-keyboard acceptance on 8032
+- [ ] **57.** BASIC 4 disk commands fail gracefully without device (`?DEVICE NOT PRESENT`)
+- [ ] **58.** Rung C full S1-S5 gates green on 8032
+
+## S6 — IEEE-488 disk
+
+- [x] **59.** Protocol ground truth decoded from the Waterloo ROM (inverted data, handshake lines)
+- [x] **60.** VIA PB released-high law (bus terminators)
+- [x] **61.** `IEEE488Device` + `VirtualDrive` skeleton (`pet/ieee488.py`)
+- [x] **62.** Presence law (NDAC/NRFD low after ATN, else "Device not present")
+- [x] **63.** Byte-out handshake (controller side verified end-to-end)
+- [x] **64.** Byte-in handshake, LISTEN/TALK transaction with device 8
+- [x] **65.** Synthetic `setup` (64 bytes) served and read back (`tests/test_ieee488.py`)
+- [x] **66.** D64 container parser: geometry, BAM title, directory chain, T/S file reads (`pet/d64.py`, `tests/test_d64.py`)
+- [ ] **67.** D80 container parser (8050/8250 dialects; needed for the standard Waterloo language disks)
+- [ ] **68.** File-name resolution law completed (`disk/1. <name>`, `,PRG` secondary addresses) against a real image
+- [ ] **69.** Waterloo image acquisition + fingerprint (zimmers `pub/cbm/pet/SuperPET/`: Waterloo-Language-1/2.d64, sp9000lang.d80, the No6702 variants) under the disk-image policy
+- [ ] **70.** Serve the genuine `setup` file from Waterloo-Language-1.d64 through the handshake
+- [ ] **71.** Waterloo file-image format decoded (what the monitor expects after the read — the current S6 [TBD])
+- [ ] **72.** Boot a Waterloo language (BASIC first) from disk — the Rung E headline acceptance
+- [ ] **73.** Same for at least one more language (FORTRAN or Pascal)
+- [ ] **74.** 6502-side device 8 wiring (BASIC 4 LOAD/DIRECTORY on the 8032)
+- [ ] **75.** D64/D80 write path (SAVE to disk from BASIC 4)
+
+## S7 — Frontend + polish
+
+- [ ] **76.** Headless controller API finalized (frame scheduler, interrupt cadence ledger)
+- [ ] **77.** Tkinter GUI: ROM picker per rung with md5 gate
+- [ ] **78.** GUI: keyboard window + keysym tables for all three matrices
+- [ ] **79.** GUI: tape mount/record with auto-play on loader entry
+- [ ] **80.** GUI: monitor window classifying idle loops (Ace law)
+- [ ] **81.** GUI: screenshot pipeline (PPM/SVG, white-on-green)
+- [ ] **82.** State snapshots (save/restore full machine state)
+- [ ] **83.** Cross-run determinism test (golden boot logs per rung)
+- [ ] **84.** Speed: profile and keep boot under the accepted budget
+- [ ] **85.** S7 exit: full ladder demonstrable from the GUI, every rung
+
+## Rung D — 8096
+
+- [x] **86.** $FFF0 control-register bus law (`pet/bus_8096.py`)
+- [x] **87.** Boot-as-8032 verified (ROM never enables banking at power-up)
+- [ ] **88.** Banking law exercised: BASIC program >32K with block select + write-protect bits
+- [ ] **89.** I/O and screen peek-through bits verified under banking
+
+## Rung E — SuperPET residuals
+
+- [x] **90.** MC6809 core with lockstep-verified semantics
+- [x] **91.** 6809-space bus + Waterloo boot to menu
+- [x] **92.** Keyboard command dispatch (`Loading 'disk/1. ...'` → `Program not found` → redraw)
+- [ ] **93.** 6702 dongle law (blocked on evidence; No6702 disk variants are the workaround)
+- [ ] **94.** CPU switching via $EFF8 syslatch (blocked on a driver program; no ROM evidence)
+- [ ] **95.** $9xxx banked RAM exercised (64K RAM test under the bank register)
+- [ ] **96.** 6809 cycle counts + functional-suite gate (Dormann analogue)
+
+## Reading the ladder
+
+The critical path to the headline result (a Waterloo language booting on
+the SuperPET) is **67 → 70 → 71 → 72**: D80 parser, real image served,
+post-load format decoded, language boots.  Items 93/94 are parked pending
+evidence; the No6702 language-disk variants sidestep the dongle law
+entirely (milestone 69).
