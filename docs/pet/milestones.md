@@ -11,7 +11,7 @@ unmarked items are open.  Confidence marks follow the house convention
 - [x] **2.** Curated reference file `resources/pet.md` (zimmers, VICE PETdoc, Dormann suite)
 - [x] **3.** ROM set identification + md5 manifest (`docs/pet/rom-manifest.md`)
 - [x] **4.** Waterloo/SuperPET ROM set fingerprinted and staged
-- [ ] **5.** Port tables deliverable `docs/pet/port-tables.md` (2001 vs 40xx PIA/VIA/CRTC allocation)
+- [x] **5.** Port tables deliverable `docs/pet/port-tables.md` (2001 vs 40xx PIA/VIA/CRTC allocation; 2026-11-28 corrections: PIA flag bits are CRA/CRB bits 7/6, VIA T1-low read clears IFR bit6)
 - [ ] **6.** Keyboard matrices extracted (chiclet vs graphics vs business)
 - [ ] **7.** CRTC chip variant + power-up register defaults per model
 - [ ] **8.** Cassette block law captured (pulse widths, checksum, header) from ROM disassembly
@@ -31,19 +31,19 @@ unmarked items are open.  Confidence marks follow the house convention
 - [x] **19.** RAM sizing law (7167 bytes free on 8K, etc.)
 - [ ] **20.** Dormann functional suite green as conformance gate (headless checkpoint mode)
 - [ ] **21.** 6502 cycle-count suite pass
-- [ ] **22.** `PRINT 9` → ` 9` via the ROM editor (S1 acceptance gate; needs S2 keys)
+- [x] **22.** `PRINT 9` → ` 9` via the ROM editor (S1 acceptance gate; `tests/test_keyboard.py`, real BASIC 1 ROM)
 
 ## S2 — Keyboard + editor
 
-- [ ] **23.** 2001 chiclet matrix in `pet/keyboard.py` (empirical method proven on the SuperPET)
+- [x] **23.** 2001 chiclet matrix in `pet/keyboard.py` — empirically captured from the real BASIC 1 editor (boot fresh, hold one position, read the echoed screen byte; cross-checked against the documented PET scan matrix at 6502.org/users/andre/petindex/keyboards.html [C])
 - [ ] **24.** Ghost-key law (matrix diode/short behaviour)
-- [ ] **25.** SHIFT / case law through the ROM editor
+- [x] **25.** SHIFT / case law [C]: unshifted letters write the shifted-letter screen set $00-$1F, shift+letters the ASCII set $40-$5F (both render uppercase — BASIC 1 is uppercase-only); both shift keys (8,0)/(8,5) verified
 - [ ] **26.** 40xx graphics-keyboard matrix
 - [ ] **27.** 8032 business-keyboard matrix (keypad + repeat keys; unshifted set already verified via the Waterloo monitor)
-- [ ] **28.** `type_text` API on the 6502 machines
+- [x] **28.** `type_text` API on Machine2001 (`press`/`release`/`type_text`, 10x8 active-low matrix, 60k-cycle hold law); 40xx/8032 keymaps pending milestones 26/27
 - [ ] **29.** Line editor: cursor, insert/delete behaviour verified against ROM
 - [ ] **30.** Screen editor: SHIFT+scroll, HOME/CLR law
-- [ ] **31.** Acceptance: `10 PRINT "HELLO"` / `RUN` on the 2001
+- [x] **31.** Acceptance: `10 PRINT "HELLO"` / `RUN` on the 2001 (`tests/test_keyboard.py`, full program entry + LIST-free RUN through the ROM editor)
 - [ ] **32.** Same acceptance on the 3032
 - [ ] **33.** Same acceptance on the 8032
 - [ ] **34.** Key-matrix unit tests for all three layouts

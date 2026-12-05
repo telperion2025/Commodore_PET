@@ -37,6 +37,33 @@ class Machine2001:
         for _ in range(n):
             self.step()
 
+    def press(self, row, col):
+        """Hold the matrix key at (row, col) down (bit pulled low)."""
+        self.bus.key_rows[row] &= ~(1 << col) & 0xFF
+
+    def release(self, row, col):
+        self.bus.key_rows[row] |= (1 << col)
+
+    def type_text(self, text, hold=60000, gap=8000):
+        """Type a string through the 2001 chiclet matrix as the ROM
+        editor's own scan reads it (milestones 23/28).  Uppercase
+        letters, digits, punctuation and space all type unshifted —
+        BASIC 1 is uppercase-only and the unshifted key set IS the
+        uppercase/punctuation set [C].  '\\r' or '\\n' presses RETURN.
+        """
+        from pet.keyboard import KEYMAP_2001, RETURN
+        for ch in text:
+            if ch in "\r\n":
+                pos = RETURN
+            else:
+                pos = KEYMAP_2001.get(ch.upper())
+            if pos is None:
+                raise ValueError("no matrix position for %r" % ch)
+            self.press(*pos)
+            self.run(hold)
+            self.release(*pos)
+            self.run(gap)
+
     def screen_text(self):
         rows = []
         scr = self.bus.screen
