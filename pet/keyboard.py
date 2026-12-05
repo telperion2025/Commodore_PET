@@ -164,3 +164,83 @@ for _pos, _g in MATRIX_4032.items():
 # The special keys keep their chiclet positions on the graphics
 # keyboard [C, petindex + empirical]: SHIFT (8,0)/(8,5), RETURN (6,5),
 # HOME (0,6), STOP (9,4), REVERSE (9,0), DEL (1,7), CRSR (0,7)/(1,6).
+
+# ---------------------------------------------------------------------------
+# PET 8032 business keyboard (milestone 27) [C, empirical extraction]
+#
+# Extracted by holding EVERY (row, col) position on the booted 8032
+# (editor edit-4-80-b-50Hz.901474-04) and diffing the screen — the ROM
+# echo is ground truth.  PETdoc's two business-matrix tables disagree
+# with each other and with the ROM at several positions; the empirical
+# map below wins.
+#
+# Echo laws on the boot (uppercase-mode) editor [C]:
+#   * unshifted letters echo the shifted-letter screen set $01-$1A;
+#     shift+letter echoes ASCII $41-$5A (same rendering)
+#   * @ [ \ ] ^ and the <-arrow key echo $00/$1B-$1F BOTH ways
+#   * ; : - , . / echo ASCII unshifted and + * = < > ? shifted
+#   * shift+space echoes $60 (`)
+#   * the digits sit in the calculator block (1 4 7 0 / 2 5 8 / 3 6 9)
+#     plus a duplicated numeric keypad (KP_* positions)
+# Specials [C]: SHIFT (6,0)/(6,6) — both hide the cursor while held;
+# RETURN (3,4) — NOT the chiclet (6,5) position; DEL (4,7) backspaces;
+# TAB (4,0) jumps the cursor to the row end; CRSR-DOWN (5,4);
+# CRSR-RIGHT (0,5); HOME (8,4) — cursor to screen 0, rendering
+# reverse-video over the character at the cell; RVS (8,0) toggles
+# reverse video; REPEAT (7,6) auto-repeats the second key held;
+# STOP (9,4); ESC (2,0) — inert alone in the boot editor.
+# (6,5) advances the screen one row (scroll) with the cursor left at
+# the input home [C observed; PETdoc's {25}, physical key TBD].
+# The remaining seven positions are inert in the boot editor [C];
+# PETdoc labels them {04},{05},{06},{14},{15},{16},{21} [TBD].
+# ---------------------------------------------------------------------------
+
+MATRIX_8032 = {
+    # row 0: 2 5 8 - KP8 RIGHT (inert) (inert)
+    (0, 7): None, (0, 6): None, (0, 5): "CRSR_RIGHT", (0, 4): "8",
+    (0, 3): "-", (0, 2): "8", (0, 1): "5", (0, 0): "2",
+    # row 1: 1 4 7 0 KP7 ^ (inert) KP9
+    (1, 7): "9", (1, 6): None, (1, 5): "^", (1, 4): "7",
+    (1, 3): "0", (1, 2): "7", (1, 1): "4", (1, 0): "1",
+    # row 2: ESC S F H ] K ; KP5
+    (2, 7): "5", (2, 6): ";", (2, 5): "K", (2, 4): "]",
+    (2, 3): "H", (2, 2): "F", (2, 1): "S", (2, 0): "ESC",
+    # row 3: A D G J RETURN L @ KP6
+    (3, 7): "6", (3, 6): "@", (3, 5): "L", (3, 4): "RETURN",
+    (3, 3): "J", (3, 2): "G", (3, 1): "D", (3, 0): "A",
+    # row 4: TAB W R Y \ I P DEL
+    (4, 7): "DEL", (4, 6): "P", (4, 5): "I", (4, 4): "\\",
+    (4, 3): "Y", (4, 2): "R", (4, 1): "W", (4, 0): "TAB",
+    # row 5: Q E T U DOWN O [ KP4
+    (5, 7): "4", (5, 6): "[", (5, 5): "O", (5, 4): "CRSR_DOWN",
+    (5, 3): "U", (5, 2): "T", (5, 1): "E", (5, 0): "Q",
+    # row 6: SHIFT C B . KPDOT SCROLL SHIFT KP3
+    (6, 7): "3", (6, 6): "SHIFT", (6, 5): "SCROLL", (6, 4): ".",
+    (6, 3): ".", (6, 2): "B", (6, 1): "C", (6, 0): "SHIFT",
+    # row 7: Z V N , KP0 (inert) REPEAT KP2
+    (7, 7): "2", (7, 6): "REPEAT", (7, 5): None, (7, 4): "0",
+    (7, 3): ",", (7, 2): "N", (7, 1): "V", (7, 0): "Z",
+    # row 8: RVS X SPACE M HOME (inert) / KP1
+    (8, 7): "1", (8, 6): "/", (8, 5): None, (8, 4): "HOME",
+    (8, 3): "M", (8, 2): " ", (8, 1): "X", (8, 0): "RVS",
+    # row 9: <- 3 6 9 STOP : (inert) (inert)
+    (9, 7): None, (9, 6): None, (9, 5): ":", (9, 4): "STOP",
+    (9, 3): "9", (9, 2): "6", (9, 1): "3", (9, 0): "\\x1f",
+}
+
+KEYMAP_8032 = {}
+for _pos, _g in MATRIX_8032.items():
+    if _g is not None and _g not in KEYMAP_8032 and len(_g) == 1:
+        KEYMAP_8032[_g] = _pos
+
+# Shifted legends that have no unshifted key on the business keyboard
+# [C, milestone 27: hold SHIFT_L (6,0) + key on the booted 8032 and
+# read the echo].  shift+digit = ! " # $ % & ' ( ) on the calculator
+# block (the numeric keypad digits do NOT shift — they are pure
+# digits); shift+; : - , . / = + * = < > ?; shift+space = ` ($60).
+SHIFTED_8032 = {
+    "!": (1, 0), '"': (0, 0), "#": (9, 1), "$": (1, 1),
+    "%": (0, 1), "&": (9, 2), "'": (1, 2), "(": (0, 2),
+    ")": (9, 3), "+": (2, 6), "*": (9, 5), "=": (0, 3),
+    "<": (7, 3), ">": (6, 3), "?": (8, 6), "`": (8, 2),
+}

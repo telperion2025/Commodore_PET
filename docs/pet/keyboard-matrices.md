@@ -66,8 +66,46 @@ not locally verified [TBD]) — or the plain-text table's column
 alignment is corrupt in the source copy. The matrix positions
 themselves (which switch sits where) are not in dispute.
 
-## PET 8032 business-keyboard matrix [TBD]
+## PET 8032 business-keyboard matrix [C]
 
-Milestone 27: 10x10 (or 10x8 + keypad rows) with keypad + repeat
-keys; the unshifted letter set is already verified via the Waterloo
-monitor on the SuperPET (which boots through the 8032 editor).
+`pet.keyboard.MATRIX_8032` (milestone 27). Empirically extracted by
+holding EVERY (row, col) position on the booted 8032 (editor
+`edit-4-80-b-50Hz.901474-04`) and diffing the screen. PETdoc's two
+business-matrix tables disagree with each other and with the ROM at
+several positions; the ROM echo wins.
+
+    row\col  0        1        2        3        4        5        6        7
+    0        2        5        8        -        8(KP)    CRSR-R   (inert)  (inert)
+    1        1        4        7        0        7(KP)    ^        (inert)  9(KP)
+    2        ESC      S        F        H        ]        K        ;        5(KP)
+    3        A        D        G        J        RETURN   L        @        6(KP)
+    4        TAB      W        R        Y        \        I        P        DEL
+    5        Q        E        T        U        CRSR-D   O        [        4(KP)
+    6        SHIFT    C        B        .        .(KP)    SCROLL   SHIFT    3(KP)
+    7        Z        V        N        ,        0(KP)    (inert)  REPEAT   2(KP)
+    8        RVS      X        SPACE    M        HOME     (inert)  /        1(KP)
+    9        <-       3        6        9        STOP     :        (inert)  (inert)
+
+The digits live in a calculator block (1 4 7 0 / 2 5 8 / 3 6 9)
+duplicated on a pure numeric keypad (KP, marked; the keypad digits do
+not shift). RETURN is at (3,4) — NOT the chiclet (6,5) position.
+
+Echo laws on the boot (uppercase-mode) business editor [C]:
+
+- unshifted letters echo the screen set $01-$1A; shift+letter ASCII
+  $41-$5A (same rendering);
+- @ [ \ ] ^ and the `<-` key echo $00/$1B-$1F BOTH ways (unlike the
+  4032, where shift gives ASCII);
+- ; : - , . / echo ASCII, and shift gives + * = < > ?;
+- shift+calculator digits = `! " # $ % & ' ( )` (SHIFTED_8032);
+- shift+space echoes $60.
+
+Specials [C]: both SHIFTs (6,0)/(6,6) hide the cursor while held;
+DEL (4,7) backspaces; TAB (4,0) jumps to the row end; HOME (8,4)
+moves the cursor to screen 0 rendering reverse-video over the cell
+character; RVS (8,0) toggles reverse video; REPEAT (7,6)
+auto-repeats a second held key; ESC (2,0) and STOP (9,4) are inert
+at READY. (6,5) advances the screen one row (scroll) leaving the
+cursor at the input home [C observed; PETdoc's {25}, physical key
+TBD]. The remaining seven positions are inert in the boot editor
+[PETdoc labels {04},{05},{06},{14},{15},{16},{21}, TBD].

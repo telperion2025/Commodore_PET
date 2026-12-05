@@ -379,3 +379,145 @@ class Test4032BASICAcceptance(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Test8032MatrixStructure(unittest.TestCase):
+    """Milestone 27: the business-keyboard matrix structure [C]."""
+
+    def test_every_position_defined(self):
+        from pet.keyboard import MATRIX_8032
+        self.assertEqual(len(MATRIX_8032), 80)
+        for r in range(10):
+            for c in range(8):
+                self.assertIn((r, c), MATRIX_8032)
+
+    def test_specials(self):
+        from pet.keyboard import MATRIX_8032
+        want = {"RETURN": (3, 4), "SHIFT": (6, 0), "ESC": (2, 0),
+                "TAB": (4, 0), "DEL": (4, 7), "RVS": (8, 0),
+                "HOME": (8, 4), "REPEAT": (7, 6), "STOP": (9, 4),
+                "CRSR_DOWN": (5, 4), "CRSR_RIGHT": (0, 5)}
+        for name, pos in want.items():
+            self.assertEqual(MATRIX_8032[pos], name, name)
+
+    def test_both_shifts(self):
+        from pet.keyboard import MATRIX_8032
+        self.assertEqual(MATRIX_8032[(6, 0)], "SHIFT")
+        self.assertEqual(MATRIX_8032[(6, 6)], "SHIFT")
+
+    def test_keymap_covers_business_typing_set(self):
+        """Letters, digits, business punctuation and space all type."""
+        from pet.keyboard import KEYMAP_8032, SHIFTED_8032
+        for ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ;:,./-@[]\\^":
+            self.assertIn(ch, KEYMAP_8032, ch)
+        for ch in '!"#$%&\'()+*=< >?':
+            ch = ch.strip()
+        for ch in "!\"#$%&'()+*=<=" + "?":
+            self.assertIn(ch, SHIFTED_8032, ch)
+
+
+class Test8032KeyboardEmpirical(unittest.TestCase):
+    """Milestone 27: the business matrix verified on the booted 8032
+    (editor edit-4-80-b-50Hz.901474-04) — hold positions, read echoes."""
+
+    @classmethod
+    def setUpClass(cls):
+        from pet.rom_loader import load_pet8032_roms
+        from pet.bus_40xx import Bus40xx
+        from pet.machine import Machine2001
+        img, char = load_pet8032_roms(ROMS)
+        cls.bus = Bus40xx(img, char, screen_bytes=2048, ram_size=32768)
+        cls.m = Machine2001(cls.bus)
+        cls.m.run(20_000_000)
+        assert "READY." in cls.m.screen_text(), cls.m.screen_text()[:200]
+
+    def _cursor(self, poll=400000):
+        """The editor hides the cursor while a modifier (shift/repeat)
+        is held and redraws it a few frames after release — poll."""
+        ran = 0
+        while ran < poll:
+            for i in range(len(self.bus.screen)):
+                if (self.bus.screen[i] & 0x80) and \
+                   (self.bus.screen[i] & 0x7F) == 0x20:
+                    return i
+            self.m.run(20000)
+            ran += 20000
+        self.fail("cursor lost")
+
+    def _echo(self, pos, shift=False):
+        c0 = self._cursor()
+        if shift:
+            self.m.press(6, 0)
+            self.m.run(60000)
+        self.m.press(*pos)
+        self.m.run(60000)
+        v = self.bus.screen[c0] & 0x7F
+        self.m.release(*pos)
+        if shift:
+            self.m.release(6, 0)
+        self.m.run(8000)
+        return v
+
+    def test_printable_glyph_law(self):
+        """Every business-keyboard printable position echoes its
+        documented code: letters the screen set, rest ASCII [C]."""
+        from pet.keyboard import MATRIX_8032
+        checked = 0
+        for (r, c), g in sorted(MATRIX_8032.items()):
+            if g is None or len(g) != 1:
+                continue
+            v = self._echo((r, c))
+            # letters AND the @[\]^ and <-arrow keys echo the
+            # shifted-letter screen set [C]; every other glyph its
+            # ASCII code
+            want = (ord(g) & 0x1F) if ("A" <= g <= "Z" or
+                                        g in "@[\\]^" or
+                                        g == "\x1f") else ord(g)
+            self.assertEqual(v, want,
+                             "position (%d,%d) glyph %r" % (r, c, g))
+            checked += 1
+        self.assertGreater(checked, 40)
+
+    def test_shift_letter_law(self):
+        """[C] shift+letter = ASCII $41-$5A; unshifted the screen set."""
+        self.assertEqual(self._echo((3, 0)), 0x01)          # A
+        self.assertEqual(self._echo((3, 0), shift=True), 0x41)
+        self.assertEqual(self._echo((2, 1), shift=True), 0x53)  # S
+
+    def test_shifted_digit_law(self):
+        """[C] shift+calculator digits = ! \" # $ % & ' ( ) ."""
+        for pos, want in [((1, 0), ord("!")), ((0, 0), ord('"')),
+                          ((9, 1), ord("#")), ((1, 1), ord("$")),
+                          ((0, 1), ord("%")), ((9, 2), ord("&")),
+                          ((1, 2), ord("'")), ((0, 2), ord("(")),
+                          ((9, 3), ord(")"))]:
+            self.assertEqual(self._echo(pos, shift=True), want)
+
+    def test_shifted_punctuation_law(self):
+        """[C] shift+; : - , . / space = + * = < > ? `."""
+        for pos, want in [((2, 6), ord("+")), ((9, 5), ord("*")),
+                          ((0, 3), ord("=")), ((7, 3), ord("<")),
+                          ((6, 3), ord(">")), ((8, 6), ord("?")),
+                          ((8, 2), 0x60)]:
+            self.assertEqual(self._echo(pos, shift=True), want)
+
+    def test_type_text_acceptance(self):
+        """type_text drives the business keyboard end to end: the
+        shifted quote works and PRINT\"HELLO\"/RUN evaluates [C]."""
+        # submit whatever the echo tests left on the input line first
+        self.m.press(3, 4)          # RETURN
+        self.m.run(200000)
+        self.m.release(3, 4)
+        self.m.run(200000)
+        self.m.type_text('PRINT 9\r', hold=60000, gap=8000)
+        self.m.run(800000)
+        text = self.m.screen_text()
+        self.assertIn(" 9", text)
+        self.assertIn("READY.", text)
+        self.m.type_text('10 PRINT"HELLO"\r', hold=60000, gap=8000)
+        self.m.run(200000)
+        self.m.type_text('RUN\r', hold=60000, gap=8000)
+        self.m.run(1000000)
+        text = self.m.screen_text()
+        self.assertIn("HELLO", text)
+        self.assertIn("READY.", text)

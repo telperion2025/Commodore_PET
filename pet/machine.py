@@ -46,16 +46,26 @@ class Machine2001:
 
     def _keymap(self):
         """Milestone 47: the 4032 graphics keyboard remap.  The 4032
-        (Bus40xx, 1K/40-column screen) uses MATRIX_4032; the 2001 keeps
-        the chiclet map.  The 8032 business keyboard (milestone 27)
-        is still pending, so 80-col machines fall back to the 2001 map
-        until its matrix is captured."""
+        (Bus40xx, 1K/40-column screen) uses MATRIX_4032; the 8032
+        (Bus40xx, 2K/80-column screen) uses MATRIX_8032 (milestone
+        27); the 2001 keeps the chiclet map."""
         from pet.bus_40xx import Bus40xx
+        if isinstance(self.bus, Bus40xx) and len(self.bus.screen) >= 2048:
+            from pet.keyboard import KEYMAP_8032
+            return KEYMAP_8032
         if isinstance(self.bus, Bus40xx) and len(self.bus.screen) <= 1024:
             from pet.keyboard import KEYMAP_4032
             return KEYMAP_4032
         from pet.keyboard import KEYMAP_2001
         return KEYMAP_2001
+
+    def _return_pos(self):
+        """RETURN sits at (6,5) on the chiclet and graphics keyboards
+        but at (3,4) on the 8032 business keyboard [C, milestone 27]."""
+        from pet.bus_40xx import Bus40xx
+        if isinstance(self.bus, Bus40xx) and len(self.bus.screen) >= 2048:
+            return (3, 4)
+        return (6, 5)
 
     def type_text(self, text, hold=60000, gap=8000):
         """Type a string through the machine's keyboard matrix as the
@@ -68,15 +78,42 @@ class Machine2001:
         keymap = self._keymap()
         for ch in text:
             if ch in "\r\n":
-                pos = (6, 5)          # RETURN, same on both matrices
+                pos = self._return_pos()
+                shift = None
             else:
                 pos = keymap.get(ch.upper())
+                shift = None
+                if pos is None:
+                    shifted = self._shifted_keymap()
+                    spos = shifted.get(ch.upper()) if shifted else None
+                    if spos is not None:
+                        pos, shift = spos, self._shift_pos()
             if pos is None:
                 raise ValueError("no matrix position for %r" % ch)
+            if shift:
+                self.press(*shift)
             self.press(*pos)
             self.run(hold)
             self.release(*pos)
+            if shift:
+                self.release(*shift)
             self.run(gap)
+
+    def _shifted_keymap(self):
+        """Shifted legends for characters with no unshifted key
+        (milestone 27, 8032 business keyboard only)."""
+        from pet.bus_40xx import Bus40xx
+        if isinstance(self.bus, Bus40xx) and len(self.bus.screen) >= 2048:
+            from pet.keyboard import SHIFTED_8032
+            return SHIFTED_8032
+        return None
+
+    def _shift_pos(self):
+        """L-SHIFT position for the machine's keyboard."""
+        from pet.bus_40xx import Bus40xx
+        if isinstance(self.bus, Bus40xx) and len(self.bus.screen) >= 2048:
+            return (6, 0)      # business-keyboard SHIFT [C, milestone 27]
+        return (8, 0)          # chiclet/graphics SHIFT (8,0)
 
     def screen_text(self):
         rows = []
