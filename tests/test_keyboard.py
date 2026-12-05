@@ -559,6 +559,50 @@ class Test8032BASICAcceptance(unittest.TestCase):
         self.assertIn("READY.", self.text_after_print)
 
 
+class Test3032BASICAcceptance(unittest.TestCase):
+    """Milestone 32: the same S4 acceptance gate (milestone 49/33) run
+    on the 3032 — BASIC 2, no CRTC, 32K, the edit-2-n.901447-24 editor
+    with the graphics keyboard (matrix verified identical to the 4032
+    empirically, incl. the four PETdoc-disputed positions) [C]."""
+
+    @classmethod
+    def setUpClass(cls):
+        from pet.rom_loader import load_pet3032_roms
+        from pet.bus_2001 import Bus2001
+        from pet.machine import Machine2001
+        img, char = load_pet3032_roms(ROMS)
+        cls.bus = Bus2001(img, char, ram_size=32768)
+        cls.m = Machine2001(cls.bus)
+        cls.m.run(20_000_000)
+        cls.boot_text = cls.m.screen_text()
+        assert "READY." in cls.boot_text, cls.boot_text[:200]
+        cls.m.type_text('10 PRINT"HELLO"\r', hold=60000, gap=8000)
+        cls.m.run(200_000)
+        cls.m.type_text('RUN\r', hold=60000, gap=8000)
+        cls.m.run(1_000_000)
+        cls.text_after_run = cls.m.screen_text()
+        cls.m.type_text('PRINT 9\r', hold=60000, gap=8000)
+        cls.m.run(500_000)
+        cls.text_after_print = cls.m.screen_text()
+
+    def test_authentic_banner(self):
+        """The BASIC 2 power-up banner with the authentic 31743 free."""
+        self.assertIn("### COMMODORE BASIC ###", self.boot_text)
+        self.assertIn("31743 BYTES FREE", self.boot_text)
+
+    def test_run_prints_hello(self):
+        """RUN executes the stored line and prints HELLO, back to READY."""
+        self.assertIn('10 PRINT"HELLO"', self.text_after_run)
+        self.assertIn("RUN", self.text_after_run)
+        self.assertIn("HELLO", self.text_after_run)
+        self.assertIn("READY.", self.text_after_run)
+
+    def test_print_nine_evaluates(self):
+        """Immediate PRINT 9 in the same session prints 9 and READY."""
+        self.assertIn(" 9", self.text_after_print)
+        self.assertIn("READY.", self.text_after_print)
+
+
 class TestMatrixCrossLayout(unittest.TestCase):
     """Milestone 34: cross-layout key-matrix invariants — the three
     PET layouts side by side (all ROM-independent unit tests)."""
@@ -657,6 +701,19 @@ class TestKeymapSelection(unittest.TestCase):
         from pet.keyboard import KEYMAP_4032
         m = self._machine(Bus40xx(bytes(0x7000), bytes(0x800),
                                   screen_bytes=1024, ram_size=32768))
+        self.assertIs(m._keymap(), KEYMAP_4032)
+        self.assertEqual(m._return_pos(), (6, 5))
+        self.assertEqual(m._shift_pos(), (8, 0))
+        self.assertIsNone(m._shifted_keymap())
+
+    def test_3032_graphics(self):
+        """Milestone 32: a 32K Bus2001 (the 3032) picks the graphics
+        keymap; RETURN/SHIFT stay at the graphics positions; no shifted
+        map (the gate types unshifted only)."""
+        from pet.bus_2001 import Bus2001
+        from pet.keyboard import KEYMAP_4032
+        m = self._machine(Bus2001(bytes(0x7000), bytes(0x800),
+                                  ram_size=32768))
         self.assertIs(m._keymap(), KEYMAP_4032)
         self.assertEqual(m._return_pos(), (6, 5))
         self.assertEqual(m._shift_pos(), (8, 0))

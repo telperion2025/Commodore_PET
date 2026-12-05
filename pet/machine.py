@@ -48,8 +48,22 @@ class Machine2001:
         """Milestone 47: the 4032 graphics keyboard remap.  The 4032
         (Bus40xx, 1K/40-column screen) uses MATRIX_4032; the 8032
         (Bus40xx, 2K/80-column screen) uses MATRIX_8032 (milestone
-        27); the 2001 keeps the chiclet map."""
+        27); the 2001 keeps the chiclet map.
+
+        Milestone 32 [C, empirical]: the 3032 (Bus2001 with 32K RAM —
+        BASIC 2, no CRTC, edit-2-n.901447-24 editor) uses the SAME
+        graphics matrix as the 4032 — verified by holding every
+        (row,col) on the booted 3032 and reading the echo: letters
+        echo the shifted-letter screen set $01-$1A, digits/punctuation
+        echo ASCII, @[\\]^_ echo $00/$1B-$1F, and the four
+        PETdoc-disputed positions (0,4)/(1,4)/(1,3)/(1,2) echo
+        ( ) \\($1C) ' exactly like the 901498-01 editor."""
+        from pet.bus_2001 import Bus2001
         from pet.bus_40xx import Bus40xx
+        if (isinstance(self.bus, Bus2001) and not isinstance(self.bus, Bus40xx)
+                and getattr(self.bus, "ram_size", 0) >= 0x8000):
+            from pet.keyboard import KEYMAP_4032
+            return KEYMAP_4032
         if isinstance(self.bus, Bus40xx) and len(self.bus.screen) >= 2048:
             from pet.keyboard import KEYMAP_8032
             return KEYMAP_8032
