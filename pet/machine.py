@@ -134,12 +134,23 @@ class Machine2001:
         scr = self.bus.screen
         # 1K screen = 40 columns x 25 rows; 2K screen = 80 columns x 25 rows
         cols = 80 if len(scr) >= 2048 else 40
+        # Milestone 53: on a CRTC bus the display window follows the 6545
+        # program (pet/crtc.py) — R12/R13 start address (offset law, scaled
+        # x2 on the 8032's doubled-fetch board) and R1-derived column count
+        # (2 x R1 with two_byte_fetch).  Before the ROM programs the CRTC
+        # (or on a non-CRTC bus) fall back to the screen-size heuristic.
+        base = 0
+        crtc = getattr(self.bus, "crtc", None)
+        if crtc is not None and crtc.display_columns:
+            cols = crtc.display_columns
+            base = crtc.video_start_offset() % len(scr)
         for r in range(25):
             line = []
             for c in range(cols):
-                idx = r * cols + c
+                idx = base + r * cols + c
                 if idx >= len(scr):
-                    break
+                    # the display window wraps through screen RAM
+                    idx %= len(scr)
                 # PET screen-code law (BASIC 1..4): 0x00-0x1F are the
                 # shifted-letter set (@A-Z[\]^_), 0x20-0x5F is ASCII,
                 # 0x60-0x7F are the graphics glyphs. Bit 7 = reverse video.

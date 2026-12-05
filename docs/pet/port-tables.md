@@ -34,3 +34,39 @@ EOF
 - 6821 PIA: the CA1/CB1 interrupt **flags are bits 7 (and 6) of CRA/CRB**, not bit 1; bit 1 selects the active edge (1 = rising). Reading ORA/ORB clears the flag. The first draft wrongly used bit 1 as the flag.
 - 6522 VIA: reading the T1 counter low (offset 0x04) clears the T1 interrupt flag (IFR bit 6) — required by the PET jiffy clock.
 - ROM law per VICE manual: PET 2001 = BASIC 1 8K at $C000-$DFFF + editor 2K at $E000 + kernal 4K at $F000 (files `basic-1.901439-09-05-02-06.bin`, `edit-1-n.901439-03.bin`, `kernal-1.901439-04-07.bin`); 8032 BASIC 4 spans $B000-$DFFF.
+
+## CRTC power-up programs (Stage 0 curation, milestone 54) [C]
+Empirically captured 2026-12-05 (boot 20M steps, spy on the $E880/$E881 pair;
+both editors push the full R0-R17 file, 36 writes). These are the effective
+power-up defaults per machine (the 6545 powers up undefined; the ROM program
+is the default that matters):
+
+| Reg | Meaning | 4032 (901498-01, 40-col 50Hz) | 8032 (901474-04, 80-col 50Hz) |
+|-----|---------|------|------|
+| R0  | horizontal total | $31 | $3F |
+| R1  | horizontal displayed | $28 (40) | $28 (40 — see the trap below) |
+| R2  | hsync position | $29 | $32 |
+| R3  | hsync width | $0F | $08 |
+| R4  | vertical total | $31 | $20 |
+| R5  | vertical total adjust | $00 | $10 |
+| R6  | vertical displayed rows | $19 (25) | $19 (25) |
+| R7  | vsync position | $25 | $1D |
+| R8  | interlace mode | $00 | $00 |
+| R9  | scanlines per character | $07 (8) | $08 (9) |
+| R10/R11 | cursor start/end | $00/$00 | $00/$00 |
+| R12/R13 | start address | $10/$00 ($1000) | $10/$00 ($1000) |
+| R14/R15 | cursor address | $00/$00 | $00/$00 |
+| R16/R17 | light pen | $00/$00 | $00/$00 |
+
+**The 80-col trap [S, PETdoc / board curation; confirmed by the capture]:**
+the 8032 achieves 80 columns with SHIFTED video address lines + an extra
+latch + a doubled pixel clock — the CRTC still reports R1=40. Effective
+display columns = R1 x 2 on an 8032 board.
+
+**Start-address map [C, capture]:** R12/R13 = $1000 with the window at
+screen-RAM offset 0 (screen at $8000); the byte offset is
+(start - $1000) x (2 on an 8032 board). One editor row = +40 raw = +40
+bytes (4032) / +80 bytes (8032). Note: the 901498-01 editor soft-scrolls
+(copy, observed after 30 PRINTs) rather than moving the window — the
+window law still governs any program that uses it. The PET "killer poke"
+is harmless in emulation (register model only, no monitor attached).

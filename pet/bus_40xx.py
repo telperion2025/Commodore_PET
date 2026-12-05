@@ -1,10 +1,15 @@
 """PET 4032/8032 bus: 32K RAM, screen RAM, ROM region 0x9000-0xFFFF, I/O at 0xE800.
 
 Shared by Rung B (4032, 40-col, 1K screen) and Rung C (8032, 80-col, 2K screen).
-The CRTC is modelled minimally (register file); screen RAM is linear.
+The CRTC is the real 6545 register model (pet/crtc.py, milestone 53); screen
+RAM is linear.  On the 8032 (2K screen) the CRTC is constructed with
+two_byte_fetch=True — the PETdoc 80-col board law (shifted video address
+lines: the CRTC still reports 40 columns, the board fetches two bytes per
+position).
 """
 
 from pet.bus_2001 import Bus2001
+from pet.crtc import CRTC6545
 
 
 class Bus40xx(Bus2001):
@@ -13,9 +18,16 @@ class Bus40xx(Bus2001):
         # Reuse Bus2001 init but override ram/screen sizes
         super().__init__(rom_image, char_rom, ram_size=ram_size, key_rows=key_rows)
         self.screen = bytearray(screen_bytes)
-        # CRTC register file (minimal)
-        self.crtc_regs = [0] * 18
+        # CRTC: real 6545 model; the 8032 board doubles the bytes fetched
+        # per CRTC position (2K screen = 80-col wiring)
+        self.crtc = CRTC6545(two_byte_fetch=(screen_bytes >= 2048))
+        # backward-compatible views (tests/test_ports.py pins these)
+        self.crtc_regs = self.crtc.regs
         self.crtc_addr = 0
+
+    def _crtc_addr_set(self, value):
+        self.crtc.select(value)
+        self.crtc_addr = self.crtc.addr
 
     def read(self, addr):
         addr &= 0xFFFF
@@ -29,8 +41,7 @@ class Bus40xx(Bus2001):
                 off = addr - 0xE800
                 data = self._io_read(addr)
                 if off & 0x80 and off & 0x01:
-                    crtc = self.crtc_regs[self.crtc_addr] if self.crtc_addr < len(self.crtc_regs) else 0
-                    data &= crtc
+                    data &= self.crtc.read()
                 return data
             return self.rom[addr - 0x9000]
         return 0xFF
@@ -48,10 +59,9 @@ class Bus40xx(Bus2001):
             off = addr - 0xE800
             if off & 0x80:
                 if off & 0x01:
-                    if self.crtc_addr < len(self.crtc_regs):
-                        self.crtc_regs[self.crtc_addr] = value
+                    self.crtc.write(value)
                 else:
-                    self.crtc_addr = value & 0x1F
+                    self._crtc_addr_set(value)
                 # also route to IO for PIA/VIA if lower bits
             self._io_write(addr, value)
             return
