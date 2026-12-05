@@ -91,7 +91,7 @@ unmarked items are open.  Confidence marks follow the house convention
 - [x] **64.** Byte-in handshake, LISTEN/TALK transaction with device 8
 - [x] **65.** Synthetic `setup` (64 bytes) served and read back (`tests/test_ieee488.py`)
 - [x] **66.** D64 container parser: geometry, BAM title, directory chain, T/S file reads (`pet/d64.py`, `tests/test_d64.py`)
-- [ ] **67.** D80 container parser (8050/8250 dialects; needed for the standard Waterloo language disks)
+- [x] **67.** D80 container parser (8050 dialect per Schepers: 77-track zones 29/27/25/23, header 39/0, dir from 39/1 with entries at byte 0, fields +2 vs D64; D82 [TBD]) + `VirtualDrive.mount_image/mount_d64/mount_d80` container mounting (`pet/d80.py`, `pet/ieee488.py`, `tests/test_d80.py`, `tests/test_ieee488.py`)
 - [ ] **68.** File-name resolution law completed (`disk/1. <name>`, `,PRG` secondary addresses) against a real image
 - [ ] **69.** Waterloo image acquisition + fingerprint (zimmers `pub/cbm/pet/SuperPET/`: Waterloo-Language-1/2.d64, sp9000lang.d80, the No6702 variants) under the disk-image policy
 - [ ] **70.** Serve the genuine `setup` file from Waterloo-Language-1.d64 through the handshake

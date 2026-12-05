@@ -49,8 +49,8 @@ class DirEntry:
         self.type_byte = raw[0]
         self.start_track = raw[1]
         self.start_sector = raw[2]
-        self.name = bytes(raw[3:19]).rstrip(b"\xa0").decode(
-            "ascii", "replace")
+        self.raw_name = bytes(raw[3:19]).rstrip(b"\xa0")
+        self.name = self.raw_name.decode("ascii", "replace")
         self.ftype = FTYPES.get(self.type_byte & 0x0F, "???")
         self.closed = bool(self.type_byte & FT_CLOSED)
         self.locked = bool(self.type_byte & 0x40)

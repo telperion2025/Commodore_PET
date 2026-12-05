@@ -24,6 +24,7 @@ small poll counters so the controller's polling loops observe proper
 NRFD busy/ready transitions per byte.
 """
 
+import os
 
 LISTEN = 0x20
 TALK = 0x40
@@ -44,6 +45,39 @@ class VirtualDrive:
         key = name.encode() if isinstance(name, str) else name
         self.files[key] = bytes(data)
         self.mounted = True
+
+    def mount_image(self, path):
+        """Mount a disk container (D64 or D80 [C]; D82 [TBD]) by sniffing
+        its size; mounts every directory file under its raw name."""
+        size = os.path.getsize(path)
+        if size in (174848, 175531):
+            from pet.d64 import D64
+            disk = D64.from_file(path)
+        elif size == 533248:
+            from pet.d80 import D80
+            disk = D80.from_file(path)
+        else:
+            raise ValueError("unrecognised container size %d" % size)
+        for e in disk.directory():
+            # key on the raw name bytes (padded $A0 stripped) so the
+            # monitor's spec parsing (which works in raw bytes) matches
+            self.mount_file(e.raw_name, e.read())
+        self.mounted = True
+        return disk
+
+    def mount_d64(self, path):
+        from pet.d64 import D64
+        disk = D64.from_file(path)
+        for e in disk.directory():
+            self.mount_file(e.raw_name, e.read())
+        return disk
+
+    def mount_d80(self, path):
+        from pet.d80 import D80
+        disk = D80.from_file(path)
+        for e in disk.directory():
+            self.mount_file(e.raw_name, e.read())
+        return disk
 
     def unmount(self):
         self.files = {}

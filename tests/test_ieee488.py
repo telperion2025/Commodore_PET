@@ -205,5 +205,53 @@ class TestSuperpetIeeeLoad(unittest.TestCase):
         self.assertIn("Program not found", m.screen_text())
 
 
+class TestContainerMount(unittest.TestCase):
+    """VirtualDrive serving files from synthetic D64/D80 containers."""
+
+    def test_mount_d64_lookup(self):
+        from tests.test_d64 import build_d64
+        payload = b"\x40\x00" + b"waterloo load" * 10
+        img = build_d64([("setup", payload), ("basic", b"\x00\x28abc")])
+        import tempfile
+        with tempfile.NamedTemporaryFile(suffix=".d64", delete=False) as f:
+            f.write(img)
+            path = f.name
+        try:
+            drv = VirtualDrive()
+            # synthetic builder makes a short image; mount by name,
+            # mount_image sniffs the real 174848-byte size instead
+            disk = drv.mount_d64(path)
+            self.assertEqual(disk.disk_name(), "LANGUAGE ONE")
+            # the monitor's actual IEEE spec: drive prefix, \xff pad, ,TYPE
+            self.assertEqual(drv.lookup(b"1:\xffsetup,PRG"), payload)
+            self.assertEqual(drv.lookup(b"\x00setup\x00"), payload)
+            self.assertIsNone(drv.lookup(b"1:\xffnosuch,PRG"))
+        finally:
+            os.unlink(path)
+
+    def test_mount_d80_lookup(self):
+        from tests.test_d80 import empty_image, put_sector, add_dir_entry
+        from pet.d80 import _sector_offset
+        img = empty_image()
+        add_dir_entry(img, True, 0x02, (2, 0), "setup", 1)
+        add_dir_entry(img, False, 0x01, (3, 0), "data", 1)
+        put_sector(img, 2, 0, b"\x00\x40" + bytes(range(64)))
+        put_sector(img, 3, 0, b"\x00\x03abc")
+        import tempfile
+        with tempfile.NamedTemporaryFile(suffix=".d80", delete=False) as f:
+            f.write(bytes(img))
+            path = f.name
+        try:
+            drv = VirtualDrive()
+            drv.mount_image(path)   # sniffs 533248 -> D80
+            self.assertEqual(len(drv.files), 2)
+            self.assertIn(b"setup", drv.files)
+            self.assertEqual(drv.lookup(b"1:\xffsetup,PRG"),
+                             bytes(range(64)))
+            self.assertEqual(drv.lookup(b"0:data,SEQ"), b"abc")
+        finally:
+            os.unlink(path)
+
+
 if __name__ == "__main__":
     unittest.main()
