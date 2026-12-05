@@ -280,6 +280,25 @@ class Test4032KeyboardEmpirical(unittest.TestCase):
         self.col[0] += 1
         return v
 
+    def test_petdoc_disputed_positions(self):
+        """Milestone 26: the four positions where PETdoc's 3032/4032
+        graphics-matrix table disagrees with the echo law [C]."""
+        # (0,4): PETdoc lists '[', the 4032 editor echoes '('
+        self.assertEqual(self._echo((0, 4)), ord("("))
+        # (1,4): PETdoc lists ']', the editor echoes ')'
+        self.assertEqual(self._echo((1, 4)), ord(")"))
+        # (1,3): PETdoc lists '|', the editor echoes '\' ($1C)
+        self.assertEqual(self._echo((1, 3)), 0x1C)
+        # (1,2): PETdoc lists '\', the editor echoes "'"
+        self.assertEqual(self._echo((1, 2)), ord("'"))
+        # shifted, the disputed punctuation keys give graphics glyphs
+        self.assertEqual(self._echo((0, 4), shift=(8, 0)), 0x68)
+        self.assertEqual(self._echo((1, 4), shift=(8, 0)), 0x69)
+        self.assertEqual(self._echo((1, 2), shift=(8, 0)), 0x67)
+        # '[' / ']' live at (9,1)/(8,2) and echo the screen set
+        self.assertEqual(self._echo((9, 1)), 0x1B)
+        self.assertEqual(self._echo((8, 2)), 0x1D)
+
     def test_printable_glyph_law(self):
         """Every printable position echoes its documented ASCII code
         (letters as the $01-$1A letter set) [C]."""
