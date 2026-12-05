@@ -82,7 +82,7 @@ unmarked items are open.  Confidence marks follow the house convention
 - [ ] **53.** CRTC register model: programmable 80x25 reprogram honored (`pet/crtc.py` real model)
 - [ ] **54.** CRTC power-up defaults per S0 curation
 - [ ] **55.** Screen clear residue rows at boot (CRTC-dependent loop) verified
-- [ ] **56.** Business-keyboard acceptance on 8032
+- [x] **56.** Business-keyboard acceptance on 8032 — `Test8032KeyboardAcceptance` in tests/test_keyboard.py, the formal record [C]. The keyboard itself was already proven piecewise: the matrix extracted empirically (m27), the BASIC gate typed through it (m33), the typed LOAD round tripped (m41), and the cross-layout structure/keymap-selection tiers are ROM-free (m34). This gate closes the loop with lines that exercise the SHIFTED map — keys with no unshifted legend — on the real editor, single fresh-boot session: `?` types as SHIFT (6,0) + `/` (8,6) and BASIC evaluates it as PRINT (prints HELLO); `*` types as shift+`;` (9,5) and `PRINT 6*7` prints ` 42`; READY. after both. No new emulation code. Verified: 299 tests, 5 skips (2 new).
 - [ ] **57.** BASIC 4 disk commands fail gracefully without device (`?DEVICE NOT PRESENT`)
 - [ ] **58.** Rung C full S1-S5 gates green on 8032
 

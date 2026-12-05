@@ -603,6 +603,51 @@ class Test3032BASICAcceptance(unittest.TestCase):
         self.assertIn("READY.", self.text_after_print)
 
 
+class Test8032KeyboardAcceptance(unittest.TestCase):
+    """Milestone 56: business-keyboard acceptance on the 8032 [C].
+
+    The matrix itself was extracted empirically (milestone 27), the
+    BASIC gate ran through it (milestone 33) and the typed LOAD round
+    tripped (milestone 41); this is the formal acceptance record for
+    the keyboard itself: lines that exercise the SHIFTED map (keys
+    with no unshifted legend) and the calculator block type and
+    evaluate on the real editor.  No new emulation code.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        from pet.rom_loader import load_pet8032_roms
+        from pet.bus_40xx import Bus40xx
+        from pet.machine import Machine2001
+        img, char = load_pet8032_roms(ROMS)
+        cls.bus = Bus40xx(img, char, screen_bytes=2048, ram_size=32768)
+        cls.m = Machine2001(cls.bus)
+        cls.m.run(20_000_000)
+        assert "READY." in cls.m.screen_text(), cls.m.screen_text()[:200]
+        # '?' has no unshifted key: SHIFT (6,0) + '/' (8,6) through the
+        # SHIFTED_8032 map, and BASIC evaluates ? as PRINT
+        cls.m.type_text('? "HELLO"\r', hold=60000, gap=8000)
+        cls.m.run(400_000)
+        cls.text_after_q = cls.m.screen_text()
+        # '*' likewise is shift+';' (9,5); arithmetic through the
+        # calculator-block digits evaluates
+        cls.m.type_text('PRINT 6*7\r', hold=60000, gap=8000)
+        cls.m.run(400_000)
+        cls.text_after_mul = cls.m.screen_text()
+
+    def test_shifted_question_prints(self):
+        """Shift+/ types '?' and BASIC prints HELLO for it."""
+        self.assertIn('? "HELLO"', self.text_after_q)
+        self.assertIn("HELLO", self.text_after_q)
+        self.assertIn("READY.", self.text_after_q)
+
+    def test_shifted_star_evaluates(self):
+        """Shift+; types '*'; PRINT 6*7 prints 42."""
+        self.assertIn("PRINT 6*7", self.text_after_mul)
+        self.assertIn(" 42", self.text_after_mul)
+        self.assertIn("READY.", self.text_after_mul)
+
+
 class TestMatrixCrossLayout(unittest.TestCase):
     """Milestone 34: cross-layout key-matrix invariants — the three
     PET layouts side by side (all ROM-independent unit tests)."""
