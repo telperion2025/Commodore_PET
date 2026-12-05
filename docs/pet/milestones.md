@@ -50,7 +50,7 @@ unmarked items are open.  Confidence marks follow the house convention
 - [x] **30.** Screen editor: SHIFT+scroll, HOME/CLR law — empirically pinned in `tests/test_editor.py` (TestScreenEditor): SHIFT+HOME clears the screen and homes the cursor at cell 0 (machine stays usable after); CRSR-DOWN at the bottom row scrolls the screen up one row, cursor keeping row and column; typing in the bottom-right cell scrolls too (cursor → 24,0); CRSR-RIGHT wraps to the next row at col 0; the 2001 editor scrolls UP only — SHIFT+CRSR-DOWN (up) at row 0 is a no-op (no scroll-down, full masked screen diff empty). HOME alone moves the cursor only (milestone 29). Verified: 192 tests, 8 skips.
 - [x] **31.** Acceptance: `10 PRINT "HELLO"` / `RUN` on the 2001 (`tests/test_keyboard.py`, full program entry + LIST-free RUN through the ROM editor)
 - [ ] **32.** Same acceptance on the 3032
-- [ ] **33.** Same acceptance on the 8032
+- [x] **33.** Same acceptance on the 8032 — the milestone-49 gate (S4) on Rung C [C, single fresh-boot session: boot 20M steps, type `10 PRINT"HELLO"` (through the shifted-quote path), RUN (prints HELLO), then immediate PRINT 9 (prints ` 9`); READY. after both]. Pre-proven by the milestone-27 type_text work; this is the formal acceptance record — no new emulation code. Note the shifted characters (`"`), the business RETURN (3,4) and the 80-column screen all participate in the gate. Verified: 282 tests, 5 skips (2 new: Test8032BASICAcceptance in tests/test_keyboard.py).
 - [ ] **34.** Key-matrix unit tests for all three layouts
 
 ## S3 — Cassette
