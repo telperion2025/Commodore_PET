@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from pet.cassette import (  # noqa: E402
     T2_LEADER, T2_SHORT, T2_LONG, T2_MARKER,
     split_units, decode_unit, checksum_trailers,
-    encode_container, decode_container,
+    encode_container, decode_container, read_tape,
 )
 from pet.rom_loader import load_pet2001_roms  # noqa: E402
 from pet.bus_2001 import Bus2001  # noqa: E402
@@ -454,3 +454,143 @@ class TestSaveProgramContainer(unittest.TestCase):
         self.assertEqual(len(longs), 1, "one inter-pair leader")
         self.assertEqual(longs[0][0], 0x3410)  # gap timer, then leader
         self.assertTrue(all(v == 0x78 for v in longs[0][1:]))
+
+
+def _unit_pulses(value, trailer):
+    """Build one 40-pulse byte unit (markers + sync + bits + trailer)."""
+    out = [T2_MARKER, T2_MARKER]
+    out += [T2_LONG, T2_LONG]                 # sync pair
+    bits = [(value >> j) & 1 for j in range(8)]  # LSB first
+    for b in bits:
+        hi = T2_LONG if b else T2_SHORT
+        lo = T2_SHORT if b else T2_LONG
+        out += [hi, hi]      # data pair (two equal pulses)
+        out += [lo, lo]      # complement pair
+    t = T2_LONG if trailer[0] else T2_SHORT
+    c = T2_SHORT if trailer[0] else T2_LONG
+    out += [t, t]          # trailer pair
+    out += [c, c]          # trailer complement pair
+    return out
+
+
+def _copy_pulses(countdown, data, xor_byte):
+    """Synthesize one full copy (countdown + data + XOR + end run)."""
+    values = list(countdown) + list(data) + [xor_byte]
+    trailers = checksum_trailers(values)
+    out = []
+    for v, tr in zip(values, trailers):
+        out += _unit_pulses(v, tr)
+    # end run, bracketed by marker pulses (as the ROM's $FD1B calls do)
+    out += [T2_MARKER] + [T2_LEADER] * 160 + [T2_MARKER]
+    return out
+
+
+def _synthesize_tape(filename, start, end, payload, leader=1500):
+    """Synthesize a two-pair tape (header x2 + data x2) from scratch."""
+    hdr = bytearray([0x20] * 192)
+    hdr[0] = 0x01
+    hdr[1:3] = [start & 0xFF, start >> 8]
+    hdr[3:5] = [end & 0xFF, end >> 8]
+    name = filename.encode("latin-1")
+    hdr[5:5 + len(name)] = name
+    hx = 0
+    for b in hdr:
+        hx ^= b
+    data = list(payload)
+    dx = 0
+    for b in data:
+        dx ^= b
+    from pet.cassette import COUNTDOWN_1, COUNTDOWN_2
+    out = [T2_LEADER] * leader
+    out += _copy_pulses(COUNTDOWN_1, hdr, hx)
+    out += [T2_LEADER] * leader
+    out += _copy_pulses(COUNTDOWN_2, hdr, hx)
+    out += [T2_LEADER] * leader
+    out += _copy_pulses(COUNTDOWN_1, data, dx)
+    out += [T2_LEADER] * leader
+    out += _copy_pulses(COUNTDOWN_2, data, dx)
+    return out
+
+
+class TestTapeReader(unittest.TestCase):
+    """Milestone 38: leader/sync/block/checksum reader (read_tape)."""
+
+    @classmethod
+    def setUpClass(cls):
+        # reuse the milestone-37 capture (class sorts after it)
+        if not hasattr(TestSaveProgramContainer, "pulses"):
+            TestSaveProgramContainer.setUpClass()
+        cls.bus = TestSaveProgramContainer.bus
+        cls.pulses = TestSaveProgramContainer.pulses
+        cls.container = TestSaveProgramContainer.container
+
+    def test_reads_real_save(self):
+        """read_tape reconstructs the SAVE"PROG" tape end to end."""
+        t = read_tape(self.pulses)
+        self.assertEqual(t.filename, "PROG")
+        self.assertEqual(t.start, 0x0400)
+        self.assertEqual(t.end, 0x040E)
+        self.assertEqual(len(t.blocks), 4)
+        self.assertEqual([b.copy for b in t.blocks], [1, 2, 1, 2])
+        self.assertTrue(all(b.xor_ok for b in t.blocks))
+        # payload = the raw program bytes
+        ram = bytes(self.bus.read(0x0400 + i) for i in range(14))
+        self.assertEqual(t.data, ram)
+        self.assertEqual(t.data[:11],
+                         bytes([0x00, 0x0B, 0x04, 0x0A, 0x00, 0x99,
+                                0x22, 0x48, 0x49, 0x22, 0x00]))
+        # header pair vs data pair sizes
+        self.assertEqual(len(t.pairs[0].data), 192)
+        self.assertEqual(len(t.pairs[1].data), 14)
+
+    def test_reads_from_container(self):
+        """The reader works straight off PTAP container bytes."""
+        t = read_tape(decode_container(self.container))
+        self.assertEqual(t.filename, "PROG")
+
+    def test_reads_synthetic_tape(self):
+        """A fully synthetic tape round-trips through the reader."""
+        payload = bytes([0x00, 0x0B, 0x04, 0x0A, 0x00, 0x99,
+                         0x22, 0x48, 0x49, 0x22, 0x00, 0x00, 0x00])
+        latches = _synthesize_tape("SYN", 0x0400, 0x0400 + len(payload),
+                                   payload)
+        t = read_tape(latches)
+        self.assertEqual(t.filename, "SYN")
+        self.assertEqual(t.start, 0x0400)
+        self.assertEqual(t.end, 0x0400 + len(payload))
+        self.assertEqual(t.data, payload)
+
+    def test_rejects_corrupt_data_pair(self):
+        """A flipped data pulse breaks the complement-pair law."""
+        latches = list(self.pulses)
+        # flip one $60 (data-0) pulse inside the first data unit
+        i = latches.index(T2_SHORT, latches.index(T2_MARKER) + 4)
+        latches[i] = T2_LONG
+        with self.assertRaises(ValueError):
+            read_tape(latches)
+
+    def test_rejects_xor_mismatch(self):
+        """A copy whose XOR unit does not match its data is rejected
+        even when the pulse structure itself is legal."""
+        from pet.cassette import COUNTDOWN_1
+        payload = [0x41] * 10            # XOR of payload = 0x41
+        wrong_xor = 0x41 ^ 0x10          # structurally fine, wrong value
+        single = [T2_LEADER] * 1500
+        single += _copy_pulses(COUNTDOWN_1, payload, wrong_xor)
+        with self.assertRaises(ValueError):
+            read_tape(single)
+
+    def test_rejects_no_leader(self):
+        """A tape with no leader run is rejected."""
+        first_marker = self.pulses.index(T2_MARKER)
+        with self.assertRaises(ValueError):
+            read_tape(self.pulses[first_marker:])
+
+    def test_rejects_unpaired_copy(self):
+        """A single copy without its partner is rejected."""
+        from pet.cassette import COUNTDOWN_1
+        single = [T2_LEADER] * 1500
+        single += _copy_pulses(COUNTDOWN_1, [0x42] * 5, 0x42)
+        with self.assertRaises(ValueError):
+            read_tape(single)
+

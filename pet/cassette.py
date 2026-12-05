@@ -233,3 +233,170 @@ def decode_container(data):
         raise ValueError(f"PTAP size {len(data)} != 10 + 2*{n}")
     return [int.from_bytes(data[10 + 2 * i:12 + 2 * i], "little")
             for i in range(n)]
+
+# ---------------------------------------------------------------------------
+# PET 2001 tape reader (milestone 38): leader/sync/block/checksum decode
+# of a captured latch stream (or PTAP container) back into a structured
+# tape.  [C] All laws verified empirically against traced SAVE output:
+#   * stream = leader ($78 pulses, any length >= LEADER_MIN) then copies
+#   * one copy = 9 countdown units ($89..$81 for copy 1, $09..$01 for
+#     copy 2), then data units, then one XOR-of-data unit, then a
+#     ~160-pulse end run of $78 pulses
+#   * the $0265 trailer law (checksum_trailers) spans every unit of the
+#     copy: countdown, data and XOR units alike
+#   * copies come in pairs (1 then 2) with identical content
+#   * first pair = header (01, start lo/hi, end lo/hi, filename,
+#     $20 padding); remaining pairs = data blocks (the last one is a
+#     SHORT block of raw RAM bytes; per $F6-style law its final unit is
+#     the XOR of the copy's data bytes)
+# ---------------------------------------------------------------------------
+
+COUNTDOWN_1 = [0x89, 0x88, 0x87, 0x86, 0x85, 0x84, 0x83, 0x82, 0x81]
+COUNTDOWN_2 = [0x09, 0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01]
+LEADER_MIN = 1000          # sanity floor for a leader run of $78 pulses
+END_RUN_MIN = 150          # end runs are ~160 $78 pulses
+
+
+class TapeBlock:
+    """One decoded copy of a tape block."""
+
+    def __init__(self, copy, countdown, data, xor_byte):
+        self.copy = copy              # 1 or 2
+        self.countdown = countdown    # the 9 countdown unit values
+        self.data = bytes(data)       # data units, XOR unit excluded
+        self.xor_byte = xor_byte      # the final XOR-of-data unit
+        self.xor_ok = (xor_byte ==
+                       _xor_bytes(self.data)) if data else False
+
+    def __repr__(self):
+        return (f"TapeBlock(copy={self.copy}, len={len(self.data)}, "
+                f"xor_ok={self.xor_ok})")
+
+
+def _xor_bytes(data):
+    x = 0
+    for b in data:
+        x ^= b
+    return x
+
+
+def _decode_copy(units, i):
+    """Decode the copy starting at units[i]; return (block, next_i).
+
+    Raises ValueError if the countdown, unit structure, trailer law
+    or XOR-unit law is violated.
+    """
+    countdown = []
+    for j in range(9):
+        if i + j >= len(units) or len(units[i + j]) != 38:
+            raise ValueError("truncated countdown")
+        countdown.append(decode_unit(units[i + j])[0])
+    if countdown == COUNTDOWN_1:
+        copy = 1
+    elif countdown == COUNTDOWN_2:
+        copy = 2
+    else:
+        raise ValueError(f"bad countdown {[hex(c) for c in countdown]}")
+    i += 9
+    # trailers ($0265 law) span every unit: countdown + data + XOR
+    vals_all = []
+    trail_all = []
+    for j in range(i - 9, i):
+        vals_all.append(decode_unit(units[j])[0])
+        trail_all.append(decode_unit(units[j])[2])
+    data = []
+    while i < len(units) and len(units[i]) == 38:
+        v, _, tr = decode_unit(units[i])
+        data.append(v)
+        trail_all.append(tr)
+        i += 1
+    if not data:
+        raise ValueError("copy has no data units")
+    xor_byte = data.pop()
+    # trailer law spans countdown + data + XOR units
+    expected = checksum_trailers(vals_all + data + [xor_byte])
+    if expected != trail_all:
+        raise ValueError("trailer ($0265) law violated")
+    block = TapeBlock(copy, countdown, data, xor_byte)
+    if not block.xor_ok:
+        raise ValueError(f"XOR unit ${xor_byte:02X} != "
+                         f"${_xor_bytes(block.data):02X}")
+    # end run must follow
+    if i >= len(units) or len(units[i]) < END_RUN_MIN:
+        raise ValueError("missing end run")
+    i += 1
+    return block, i
+
+
+def read_tape(latches):
+    """Decode a latch stream (one full SAVE) into a Tape.
+
+    Raises ValueError on any law violation (leader, countdown, unit
+    structure, trailer parity, XOR checksum, copy pairing, header).
+    """
+    units = split_units(latches)[1]
+    first_marker = latches.index(T2_MARKER) if T2_MARKER in latches else -1
+    leader = first_marker if first_marker >= 0 else 0
+    if leader < LEADER_MIN:
+        raise ValueError(f"no leader run ({leader} pulses)")
+    # sanity: every latch before the first marker is a leader/gap latch
+    pre = latches[:first_marker]
+    for v in pre:
+        if v not in (T2_LEADER, 0x3400, 0x3410):
+            raise ValueError(f"unexpected pre-leader latch ${v:04X}")
+    blocks = []
+    i = 0
+    while i < len(units):
+        u = units[i]
+        if len(u) == 38:
+            block, i = _decode_copy(units, i)
+            blocks.append(block)
+        elif len(u) >= END_RUN_MIN:
+            i += 1  # end run or inter-pair leader
+        else:
+            raise ValueError(f"unexpected {len(u)}-pulse run")
+    if len(blocks) < 2:
+        raise ValueError("tape has no copy pairs")
+    # pair the copies: (1, 2) with identical data
+    pairs = []
+    k = 0
+    while k < len(blocks):
+        if k + 1 >= len(blocks):
+            raise ValueError("odd number of copies")
+        b1, b2 = blocks[k], blocks[k + 1]
+        if (b1.copy, b2.copy) != (1, 2):
+            raise ValueError("copies out of order")
+        if b1.data != b2.data or b1.xor_byte != b2.xor_byte:
+            raise ValueError("copy pair mismatch")
+        pairs.append(b1)
+        k += 2
+    # first pair = header
+    hdr = pairs[0].data
+    if len(hdr) < 6 or hdr[0] != 0x01:
+        raise ValueError("bad header block")
+    start = hdr[1] | (hdr[2] << 8)
+    end = hdr[3] | (hdr[4] << 8)
+    if end < start:
+        raise ValueError("header end < start")
+    name_bytes = hdr[5:]
+    while name_bytes and name_bytes[-1] == 0x20:
+        name_bytes = name_bytes[:-1]
+    filename = bytes(name_bytes).decode("latin-1")
+    data = b"".join(p.data for p in pairs[1:])
+    return Tape(blocks, pairs, filename, start, end, data)
+
+
+class Tape:
+    """A decoded tape: blocks, header fields and the data payload."""
+
+    def __init__(self, blocks, pairs, filename, start, end, data):
+        self.blocks = blocks     # every decoded copy, in stream order
+        self.pairs = pairs       # one block per pair (copy-1 content)
+        self.filename = filename
+        self.start = start       # header start address
+        self.end = end           # header end address (exclusive)
+        self.data = data         # concatenated data-block payload
+
+    def __repr__(self):
+        return (f"Tape({self.filename!r}, ${self.start:04X}-${self.end:04X}, "
+                f"{len(self.blocks)} copies, {len(self.data)} data bytes)")
