@@ -46,7 +46,7 @@ unmarked items are open.  Confidence marks follow the house convention
 - [ ] **26.** 40xx graphics-keyboard matrix
 - [ ] **27.** 8032 business-keyboard matrix (keypad + repeat keys; unshifted set already verified via the Waterloo monitor)
 - [x] **28.** `type_text` API on Machine2001 (`press`/`release`/`type_text`, 10x8 active-low matrix, 60k-cycle hold law); 40xx/8032 keymaps pending milestones 26/27
-- [ ] **29.** Line editor: cursor, insert/delete behaviour verified against ROM
+- [x] **29.** Line editor: cursor, insert/delete behaviour verified against ROM — empirically pinned in `tests/test_editor.py` (10 tests, all against the booted BASIC 1 ROM): the cursor is the underlying cell rendered in reverse video ($80|char, blank = $A0); typing OVERWRITES in place (the 2001 has no insert mode — no INST key on the chiclet matrix); DEL deletes the char left of the cursor and closes up the line, at col0 it wraps to the previous row's last cell; SHIFT reverses cursor direction (SHIFT+CRSR-RIGHT = LEFT, SHIFT+CRSR-DOWN = UP); CRSR-DOWN keeps the column; HOME → cell 0; movers are silent. End-to-end: PRIMT9 fixed to PRINT9 by overwrite, RETURN → " 9". Verified: 187 tests, 8 skips.
 - [ ] **30.** Screen editor: SHIFT+scroll, HOME/CLR law
 - [x] **31.** Acceptance: `10 PRINT "HELLO"` / `RUN` on the 2001 (`tests/test_keyboard.py`, full program entry + LIST-free RUN through the ROM editor)
 - [ ] **32.** Same acceptance on the 3032
