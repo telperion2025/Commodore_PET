@@ -149,27 +149,31 @@ class CPU6502:
     # ------------------------------------------------------------------
     def _adc(self, val):
         # NMOS 6502 law (Bruce Clark, 6502.org decimal-mode document):
-        #   Z comes from the BINARY result; N and V come from the
-        #   intermediate value (low nibble corrected, high nibble not);
-        #   C and A come from the decimal result (D=1) or binary result (D=0).
+        #   D=0: N, V, Z, C all come from the BINARY result.
+        #   D=1: Z from the binary result; N and V from the intermediate
+        #   value (low nibble corrected, high nibble not); C and A from
+        #   the decimal result.
         carry_in = 1 if self.p & C else 0
         bin_res = self.a + val + carry_in
-        lo = (self.a & 0x0F) + (val & 0x0F) + carry_in
-        if lo > 9:
-            lo += 6
-        hi = (self.a >> 4) + (val >> 4) + (1 if lo > 0x0F else 0)
-        # N and V from the intermediate value
-        inter = ((hi & 0x0F) << 4) | (lo & 0x0F)
-        n = 1 if inter & 0x80 else 0
-        v = ((self.a ^ val) & 0x80) == 0 and ((self.a ^ inter) & 0x80) != 0
         if self.p & D:
+            lo = (self.a & 0x0F) + (val & 0x0F) + carry_in
+            if lo > 9:
+                lo += 6
+            hi = (self.a >> 4) + (val >> 4) + (1 if lo > 0x0F else 0)
+            inter = ((hi & 0x0F) << 4) | (lo & 0x0F)
+            n = 1 if inter & 0x80 else 0
+            v = ((self.a ^ val) & 0x80) == 0 and \
+                ((self.a ^ inter) & 0x80) != 0
             if hi > 9:
                 hi += 6
             c = 1 if hi > 0x0F else 0
             self.a = ((hi & 0x0F) << 4) | (lo & 0x0F)
         else:
+            res = bin_res & 0xFF
+            n = 1 if res & 0x80 else 0
+            v = (~(self.a ^ val) & (self.a ^ res) & 0x80) != 0
             c = 1 if bin_res > 0xFF else 0
-            self.a = bin_res & 0xFF
+            self.a = res
         self.p &= ~(N | V | Z | C)
         if bin_res & 0xFF == 0:
             self.p |= Z

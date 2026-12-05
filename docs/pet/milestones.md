@@ -29,7 +29,7 @@ unmarked items are open.  Confidence marks follow the house convention
 - [x] **17.** 2001 cold boot to `*** COMMODORE BASIC ***` / `READY.`
 - [x] **18.** 3032 variant (BASIC 2, authentic banner)
 - [x] **19.** RAM sizing law (7167 bytes free on 8K, etc.)
-- [ ] **20.** Dormann functional suite green as conformance gate (headless checkpoint mode)
+- [x] **20.** Dormann functional suite green as conformance gate (headless checkpoint mode) — `tests/test_functional.py` runs the vendored suite (as `.bin.b64`; the push tooling carries text only) to the success trap $3469 in ~31M steps; the gate caught a real binary-ADC flag bug (N/V computed from the decimal intermediate with D=0) now fixed per Bruce Clark
 - [ ] **21.** 6502 cycle-count suite pass
 - [x] **22.** `PRINT 9` → ` 9` via the ROM editor (S1 acceptance gate; `tests/test_keyboard.py`, real BASIC 1 ROM)
 
