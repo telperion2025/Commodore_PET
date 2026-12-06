@@ -38,7 +38,7 @@ Family facts marked per-machine where they diverge; anything common is stated on
 
 ### 2.2 Video — MOS 6545 CRTC [S]
 - Character cell display, screen RAM on the CPU bus, character generator ROM (2K, with PET's lower/upper-case + graphics glyph set).
-- The 2001's and the 4032/8032's CRTC variants and register sets differ; exact chip (6545-1 vs clones) and default register power-up values are S0 curation items [TBD].
+- The 2001's and the 4032/8032's CRTC variants and register sets differ; exact chip (6545-1 vs clones) and default register power-up values are S0 curation items — RESOLVED (milestones 53/54/7): MOS 6545 on the universal board, power-up register programs captured empirically and curated in `docs/pet/port-tables.md`.
 - 8032: the CRTC is reprogrammed by BASIC 4 for 80×25; the emulator must implement programmable registers rather than a fixed mode.
 - Rendering: 1-bit framebuffer, PPM/SVG screenshot pipeline identical to the Ace project's white-on-green law.
 

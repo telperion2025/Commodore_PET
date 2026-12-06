@@ -63,6 +63,22 @@ the 8032 achieves 80 columns with SHIFTED video address lines + an extra
 latch + a doubled pixel clock — the CRTC still reports R1=40. Effective
 display columns = R1 x 2 on an 8032 board.
 
+**Chip variant [S, Fachat petindex CRTC page; 6502.org/users/andre/petindex/crtc.html]:**
+Commodore introduced the MOS **6545** CRTC with the third board generation —
+the "universal board" that serves both the Fat-40 (4032, 1K video RAM) and the
+8032 (2K video RAM). The board muxes the CRTC's MA0-9 onto the video RAM bus
+during Phi2-low, through the latch + character ROM + shift register; on the
+8032 the video RAM bus is 16-bit, which is the mechanical explanation for the
+40-col trap: each CRTC character position is TWO screen characters, CCLK stays
+1 MHz and R1 gets 40 even for 80 columns. The 6545-1/clone question is
+therefore moot for emulation: the PET-visible law (full register readback, the
+captured programs, the doubled-fetch board wiring) is pinned empirically and by
+the VICE/Fachat cross-check below. Cross-check [C]: the captured power-up
+programs match Fachat's CRTC timing table register-for-register — 4032 text
+column (R0=49/R1=40/R2=41/R3=15/R4=49/R5=0/R7=37/R9=7) and 8032 text column
+(R0=63/R2=50/R3=8/R4=32/R5=16/R7=29/R9=8), i.e. the $31/$28/$29/$0F/$31/$00/
+$19/$25/$07 and $3F/$28/$32/$08/$20/$10/$19/$1D/$08 captured above.
+
 **Start-address map [C, capture]:** R12/R13 = $1000 with the window at
 screen-RAM offset 0 (screen at $8000); the byte offset is
 (start - $1000) x (2 on an 8032 board). One editor row = +40 raw = +40
