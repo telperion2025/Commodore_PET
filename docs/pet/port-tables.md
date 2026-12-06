@@ -86,3 +86,60 @@ bytes (4032) / +80 bytes (8032). Note: the 901498-01 editor soft-scrolls
 (copy, observed after 30 PRINTs) rather than moving the window — the
 window law still governs any program that uses it. The PET "killer poke"
 is harmless in emulation (register model only, no monitor attached).
+
+## Cassette block law (Stage 0 curation, milestone 8) [C]
+
+**Provenance:** captured empirically (Ace method — full-cycle trace of the
+interrupt-driven tape writer, not ROM disassembly) from the booted Original
+PET 2001 kernal (901447-*), milestones 35-44; re-verified on the BASIC 4
+kernal (4032, milestone 48). The trace is strictly better than disassembly:
+it gives the widths the ROM actually commands, the gap timings, and the
+checksum behaviour, all cross-checked against the LOAD side reading its own
+SAVE back. Law lives in pet/cassette.py; golden capture in tests/golden
+(see MANIFEST.txt).
+
+**Pulse law (write side, VIA T2 latch $E848/$E849 per pulse):**
+
+| Latch | Meaning | Measured period (latch + IRQ overhead) |
+| --- | --- | --- |
+| $78 | leader pulse | ~172 cycles (block 1: ~54271 pulses; block 2: ~10751) |
+| $60 | data-0 pulse | ~154 cycles |
+| $B0 | data-1 / sync pulse | ~249 cycles |
+| $0110 | byte-marker pulse (16-bit latch, 2 per unit) | ~330 cycles |
+| $3400/$3410 | motor-start one-shot gap (~19616 cyc before the leader) | no line toggle |
+| $3478 (4032) / $3410 (2001) | single bare-gap entry before the second leader | no line toggle |
+
+Write line = VIA ORB ($E840) bit 3, toggled per pulse ($FC11:
+LDA $E840 / EOR #$08 / STA $E840). Gap latches are armed with bare STA
+$E849 writes and never toggle the line — replay must suppress the toggle or
+the reader's pulse-pair parity deadlocks (milestone 39). The 2001 has no
+motor relay: ORB bit 4 stays constant across a whole traced SAVE; PLAY is
+mechanical. Sense = PIA1 PA ($E810) bit 4 (cassette 1) / bit 5 (cassette 2),
+active LOW; the kernal wait at $F85D spins while the bit is set.
+
+**Byte unit (40 pulses):** 2 marker pulses ($0110), one sync pair
+(2 x $B0, hardcoded $FC07), then 8 data bits LSB-first of the raw buffer
+byte, each bit as an equal-pulse pair ($B0 = 1 / $60 = 0) followed by its
+complement pair (error-detect, $FC4D-$FC68), then a 2-pair trailer carrying
+the $0265 checksum state. **$0265 checksum:** starts 0 per block; per unit
+$0265 ^= parity(byte); trailer bit t = bit0 of ($0265 EOR 1); then
+$0265 ^= (1-t). The trailer law spans every unit of a copy: countdown,
+data and XOR units alike. **Block end:** one unit serializing $F6 = XOR of
+all data bytes, then a ~160-pulse end run of $78 pulses.
+
+**Block/copy law ($FD=2, kernal writes every block TWICE):** copy 1
+serializes the 9 countdown units $89..$81 (bit 7 set, $0270 counter via
+$FC7D-$FC8C), copy 2 the same as $09..$01. SAVE"PROG" (10 PRINT"HI",
+BASIC 1) = header x2 (192 units each: 01, start lo/hi, end lo/hi, filename,
+$20 padding) + program x2 from $0400 as a SHORT block (<192 units, raw RAM
+bytes). Golden decode: filename=PROG, start=$0400, end=$040E,
+data = 000b040a00992248492200000024. BASIC 4 fills the program tail with
+$AA where BASIC 1 used $24.
+
+**PTAP v1 container (pet/cassette.py, milestone 37):** magic b"PTAP",
+u16 version (1), u32 pulse count N, then N x u16 T2 latch values,
+little-endian — the ROM's own width command per pulse, reproducing the
+waveform exactly. Golden: prog-hi.ptap, 83754 latches, sha256 (concat)
+0a905faeac4dec868a84ac7772ce97274fa3e163fabf28f6fed4408b3d0b0d8d —
+see tests/golden/MANIFEST.txt for the split-part layout and regeneration
+recipe.
