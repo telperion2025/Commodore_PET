@@ -143,3 +143,44 @@ waveform exactly. Golden: prog-hi.ptap, 83754 latches, sha256 (concat)
 0a905faeac4dec868a84ac7772ce97274fa3e163fabf28f6fed4408b3d0b0d8d —
 see tests/golden/MANIFEST.txt for the split-part layout and regeneration
 recipe.
+
+## D80/D82 container fingerprint (Stage 0 curation, milestone 9) [C/S]
+
+**Provenance:** the 8050 law is implemented and verified empirically by the
+reader (pet/d80.py, milestone 67) against the Schepers D80-D82.TXT samples
+(ist.uwaterloo.ca/~schepers/formats/); the geometry and header/directory
+tables below are cross-checked against that document [S]. The D82
+(double-sided 8250) extension is fingerprinted [S] here; a D82 parser stays
+[TBD] (no real image reachable yet, milestone 67/69-71 blocker).
+
+**Geometry:** sector-for-sector image, 256-byte sectors. D80 (8050,
+single-sided): 77 tracks, 2083 sectors, 533248 bytes. D82 (8250,
+double-sided): 154 tracks (77 per side, side 2 mirrors the zone layout),
+4166 sectors, 1066496 bytes. Tracks count from 1, sectors from 0. Zones
+(sectors/track): 1-39 (D82 also 78-116) = 29; 40-53 (117-130) = 27;
+54-64 (131-141) = 25; 65-77 (142-154) = 23. On the D82, track 78 starts at
+image offset $82300 (sector 2083).
+
+**Header block 39/0:** bytes $00-01 = T/S of the first BAM sector (38/0);
+byte $02 = $43 'C' DOS format version; $06-$16 disk name, $A0-padded;
+$18-$19 disk ID; $1B-$1C DOS version bytes ("2C"); rest unused.
+
+**BAM (Block Availability Map):** track 38, interleave 3 — D80 uses 38/0
+and 38/3; D82 adds 38/6 and 38/9. First data write on a blank disk starts
+at 38/1 (38/0 already allocated).
+
+**Directory:** track 39; header at 39/0, entries in sectors 39/1..39/28
+(interleave 1, chain $27/$02-style T/S links, track $00 = last). Max 224
+entries (28 sectors x 8 entries of 32 bytes). The law that differs from
+D64: the FIRST entry of each sector starts at byte 0, and its bytes $00-01
+double as the next-sector T/S link, so every entry's fields are shifted +2
+versus a D64 entry — type at $02 (bit 7 = closed, bit 6 = locked; low bits 0 DEL / 1 SEQ /
+2 PRG / 3 USR / 4 REL), start track/sector at $03/$04, 16-char name at
+$05-$14 ($A0-stripped), file size in blocks at $1E-$1F. Entry bytes
+$00-01 of slots 2-8 are zeroed. Data T/S chains read identically to D64
+(link bytes stripped, final sector byte 1 = byte count).
+
+**Emulator-side law (milestone 67 [C]):** pet/d80.py implements the D80
+side of this (geometry, header, directory, chains); VirtualDrive mounts by
+size sniff (533248 -> D80, 174848/175531 -> D64) and serves files through
+the real IEEE-488 spec protocol (name keys are raw $A0-stripped name bytes).
