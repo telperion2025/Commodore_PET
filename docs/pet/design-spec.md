@@ -22,7 +22,7 @@ Family facts marked per-machine where they diverge; anything common is stated on
 ## 2. Hardware inventory
 
 ### 2.1 CPU — MOS 6502 [S]
-- ~1 MHz (exact crystal derivation TBD in S0; PET clocks are close to but not exactly 1.000 MHz).
+- Clock [S, RESOLVED S0/milestone 10]: exactly **1.000 MHz** — the PET takes its timing from a single master quartz (nominal 16 MHz; an 8 MHz variant exists on some boards) divided down, with the 6502 at 1/16 (or 1/8) = 1 MHz exactly. Unlike the C64's TV-line-derived 1.0227 MHz, the PET's CPU clock is a clean division, not a video leftover; the emulator models the cycle, not the quartz.
 - **From-scratch, table-driven core in the TRS-80 z80 style**: documented opcodes first, then the undocumented "illegal" opcodes — PET software, like all 6502-era code, leans on them.
 - Validation oracle: **Klaus Dormann 6502 functional test suite** (public domain, the ZEXDOC analogue) plus the 6502 decimal-mode and cycle-count suites; run headless with checkpoints because full passes take hours in pure Python.
 - Confirmed house lesson applied from day one: 16-bit load/store helpers must write both bytes through the 8-bit bus (the `LD (nn),HL` TRS-80/Ace bug class).
@@ -30,10 +30,10 @@ Family facts marked per-machine where they diverge; anything common is stated on
 ### 2.1b CPU — Motorola MC6809 (Rung E, SuperPET) [C core / S bus]
 - From-scratch, table-driven core in `pet6809/core.py`, same doctrine as the 6502 core: bus-agnostic, stdlib-only, headless-testable. Full documented instruction set: both prefix pages ($10/$11), long branches, EXG/TFR with the width-conversion law (8→16 duplicates the byte, 16→8 keeps the low byte), PSHS/PULS/PSHU/PULU, LEA, CWAI/SYNC wait states, SWI/SWI2/SWI3, IRQ/FIRQ/NMI sequences (full 12-byte frame with E, 3-byte FIRQ frame), MUL/DAA/SEX/ABX.
 - Indexed postbyte grammar [C], validated against the Dragon32 oracle tests: bit7=0 → 5-bit signed offset (bits 4-0) against RR (bits 6-5); bit7=1 → RR (bits 6-5), indirect (bit 4), mode (bits 3-0): 0 ,R+ · 1 ,R++ · 2 ,-R · 3 ,--R · 4 ,R · 5 B,R · 6 A,R · 7 illegal · 8 n8,R · 9 n16,R · A illegal · B D,R · C n8,PCR · D n16,PCR · E illegal · F [n16] extended indirect.
-- Validation oracle: the MC6809 package in telperion2025/Dragon32 (behavioural cross-check only; it is third-party GPL code, Jens Diemer's DragonPy/MC6809 based on XRoar, and is deliberately not vendored into this repo). A 6809 functional-test-suite gate (the Dormann-suite analogue) is a TBD curation item.
-- Cycle counts [TBD]: approximate, from the programming card; not a bus-accurate model (same law as the 6502 core).
+- Validation oracle: the MC6809 package in telperion2025/Dragon32 (behavioural cross-check only; it is third-party GPL code, Jens Diemer's DragonPy/MC6809 based on XRoar, and is deliberately not vendored into this repo). The 6809 functional-test-suite gate (the Dormann-suite analogue) is an open Rung E item tracked as milestone 96, out of S0 scope.
+- Cycle counts: approximate, from the programming card; not a bus-accurate model (same law as the 6502 core). Exacting them is milestone 96, an open Rung E item.
 - Rung E status [C, boot verified]: `pet/bus_superpet.py` implements the 6809's 64K map per Andre Fachat's SuperPET page (shared 8032 RAM/screen/IO, $9xxx banked 64K RAM with the write-only bank register at $EFFC/$9xxx-select at $EFFE, Waterloo ROM $A000-$FFFF, 6551 ACIA at $EFF0, 6702 dongle stub at $EFE0). The Waterloo microMonitor ROM set boots to its "Waterloo microSystems / Select :" menu with the in-house core (`tests/test_superpet.py`, skips when the ROMs are absent). The full boot was first achieved under the Dragon32 oracle core on the same bus, then lockstep-instruction comparison (PC, X, Y, U, S, D, DP, CC per instruction) closed the last core bugs: 16-bit stack law (HIGH byte at the lower address: push lo first, pull hi first — BSR/JSR/interrupt frames, PSHS/PULS), TST leaves C untouched (6809 law, unlike the 6800), ASL/ROL V = N(result) xor C(new), and the missing ANDCC/ORCC/CMPA/CMPB columns.
-- Remaining for Rung E: 6702 dongle law [TBD], CPU switching via the $EFF8 system latch [TBD], cycle counts, a full key matrix (shift/uppercase, space, keypad) — the verified unshifted set in `MachineSuperpet.KEYMAP` suffices for the monitor's command line.
+- Remaining for Rung E (open milestones, not S0 curation gaps): 6702 dongle law (milestone 93, evidence-blocked — No6702 disk variants are the workaround), CPU switching via the $EFF8 system latch (milestone 94, blocked on a driver program), cycle counts (milestone 96), a full key matrix (shift/uppercase, space, keypad) — the verified unshifted set in `MachineSuperpet.KEYMAP` suffices for the monitor's command line.
 - Keyboard round trip [C, 2026-11-29]: the Waterloo monitor reads the keyboard through the stock 8032 PIA1 scan (row select on $E810, data on $E812); `MachineSuperpet.type_text()` presses matrix keys and the monitor echoes them and accepts commands. Every menu selection is dispatched as a disk load from `disk/1.` (the Waterloo systems live on diskette); with no IEEE disk the monitor prints `Program not found` and redraws the menu — the honest diskless-SuperPET behaviour. This required one bus law fix in `bus_2001.py`: the IEEE-488 control lines on VIA port B must read HIGH when released (bus terminators, per IEEE-488/PETdoc); a low hung the monitor's NDAC wait at $C160 forever.
 
 ### 2.2 Video — MOS 6545 CRTC [S]
@@ -42,15 +42,15 @@ Family facts marked per-machine where they diverge; anything common is stated on
 - 8032: the CRTC is reprogrammed by BASIC 4 for 80×25; the emulator must implement programmable registers rather than a fixed mode.
 - Rendering: 1-bit framebuffer, PPM/SVG screenshot pipeline identical to the Ace project's white-on-green law.
 
-### 2.3 I/O chips [S, port tables TBD]
+### 2.3 I/O chips [S, RESOLVED S0 — curated in docs/pet/port-tables.md]
 - 6520 PIA(s): keyboard scan (2001 chiclet; later full-stroke) and other parallel lines.
 - 6522 VIA(s): Datasette cassette, IEEE-488 handshake, timers. The 4032/8032 have a different VIA/PIA allocation than the 2001 — per-machine port tables are a Stage 0/S1 deliverable (`docs/pet/port-tables.md`, TRS-80 style).
-- IEEE-488 interface: primary external bus for the 2040/4040 disk drives. Emulated devices behind a bus abstraction: tape first, then disk (D80/D90 image container law TBD against VICE source as reference oracle).
+- IEEE-488 interface: primary external bus for the 2040/4040 disk drives. Emulated devices behind a bus abstraction: tape first, then disk. D80 container law RESOLVED [C] (milestone 67, curated milestone 9; pet/d80.py verified against the Schepers samples and served through the real spec). D82 parser and D90 remain open S6 items (milestones 69-71, 74/75).
 
 ### 2.4 Cassette — Datasette [S]
-- PET tape format: leader, sync, block structure with checksums; BASIC 2/4 header conventions. Exact pulse law [TBD], recovered empirically by capturing the ROM's own write routine (the proven Ace method) before any codec is written.
+- PET tape format: leader, sync, block structure with checksums; BASIC 2/4 header conventions. Exact pulse law RESOLVED [C] (milestones 35-44, the Ace-method capture of the ROM's own write routine; curated in docs/pet/port-tables.md as milestone 8; PTAP container + golden tape in tests/golden).
 
-### 2.5 Memory maps [S, exact regions TBD]
+### 2.5 Memory maps [S, RESOLVED — regions verified by real-ROM boot on every rung (2001/3032/4032/8032/8096/SuperPET)]
 - Common skeleton: low RAM from 0x0000 up, screen/char window in the 0x8000 region, BASIC + Editor ROMs, kernal at the top. The 2001's map (4/8K, screen/char interleave at 0x8000) differs materially from the 4032/8032 (32K contiguous, relocated screen base); S1 implements one `Bus` subclass per rung.
 
 ## 3. Architecture (Python, stdlib-only core)
