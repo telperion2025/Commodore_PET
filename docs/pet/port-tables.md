@@ -79,6 +79,16 @@ column (R0=49/R1=40/R2=41/R3=15/R4=49/R5=0/R7=37/R9=7) and 8032 text column
 (R0=63/R2=50/R3=8/R4=32/R5=16/R7=29/R9=8), i.e. the $31/$28/$29/$0F/$31/$00/
 $19/$25/$07 and $3F/$28/$32/$08/$20/$10/$19/$1D/$08 captured above.
 
+**Boot clear law [C, milestone 55, empirical]:** the 8032's boot
+screen-clear loop is CRTC-dependent — it clears exactly the visible
+window (R6=25 rows x R1 x 2 = 2000 bytes) and leaves the 48 bytes of
+the 2K screen RAM beyond the window untouched: garbage pre-loaded
+there survives a real boot, invisible because the CRTC never displays
+it. Contrast: the 4032's clear covers its full 1K (the 24 tail bytes
+beyond the 1000-byte window are cleared to $20 anyway). Pinned by
+tests/test_crtc.py `TestBootClearResidue` (dirty-screen boots on both
+machines).
+
 **Start-address map [C, capture]:** R12/R13 = $1000 with the window at
 screen-RAM offset 0 (screen at $8000); the byte offset is
 (start - $1000) x (2 on an 8032 board). One editor row = +40 raw = +40

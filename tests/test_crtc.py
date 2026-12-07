@@ -178,5 +178,81 @@ class TestCRTCBootProgram(unittest.TestCase):
         self.bus40.write(0xE881, 0x00)
 
 
+class TestBootClearResidue(unittest.TestCase):
+    """Milestone 55: the boot screen-clear loop and its residue rows
+    [C, empirical].  The 8032's clear loop is CRTC-dependent: it
+    clears exactly the visible window — R6 rows x R1 x 2
+    two-byte-fetch columns = 2000 bytes — and leaves the 48 bytes of
+    the 2K screen RAM beyond the window untouched (invisible garbage
+    survives a real boot).  The 4032's clear covers its full 1K
+    (window 1000 bytes; the 24 tail bytes are cleared to $20 even
+    though they lie outside the window).
+    """
+
+    DIRT = 0xE5   # inverse-video @: printable garbage, never written
+                  # by a normal boot
+
+    @classmethod
+    def setUpClass(cls):
+        from pet.rom_loader import load_pet8032_roms
+        from pet.bus_40xx import Bus40xx
+        from pet.machine import Machine
+        img, char = load_pet8032_roms(ROMS)
+        if img is None:
+            raise unittest.SkipTest("8032 ROMs not present")
+        cls.bus = Bus40xx(img, char, screen_bytes=2048, ram_size=32768)
+        for i in range(len(cls.bus.screen)):
+            cls.bus.screen[i] = cls.DIRT
+        cls.m = Machine(cls.bus)
+        cls.m.run(20_000_000)
+
+    def test_8032_clear_covers_exactly_the_crtc_window(self):
+        """Every window byte is cleared: no DIRT survives in
+        [0, rows x R1 x 2)."""
+        crtc = self.bus.crtc
+        rows = crtc.regs[6]              # R6 = displayed rows (25)
+        cols = crtc.regs[1] * 2          # the 40-col trap
+        window = rows * cols
+        self.assertEqual(window, 2000)
+        self.assertEqual(crtc.display_bytes(), 2000)
+        dirt = [i for i in range(window) if self.bus.screen[i] == self.DIRT]
+        self.assertEqual(dirt, [], "window not fully cleared")
+
+    def test_8032_residue_rows_survive_boot(self):
+        """The 48 bytes beyond the window stay dirty: the clear loop
+        is CRTC-dependent and never touches RAM outside the window."""
+        res = [i for i in range(2000, 2048)
+               if self.bus.screen[i] == self.DIRT]
+        self.assertEqual(res, list(range(2000, 2048)),
+                         "residue was unexpectedly cleared")
+        # and the residue is invisible: screen_text never shows it
+        self.assertNotIn("\xe5", self.m.screen_text())
+
+    def test_8032_boot_unaffected(self):
+        """The dirty pre-boot screen does not disturb a normal boot."""
+        txt = self.m.screen_text()
+        self.assertIn("*** COMMODORE BASIC 4.0 ***", txt)
+        self.assertIn("READY.", txt)
+
+    def test_4032_clear_covers_full_1k(self):
+        """Contrast [C]: the 4032 clear loop covers the whole 1K
+        screen (1024 bytes) — its 24 tail bytes beyond the 1000-byte
+        window are cleared to $20, unlike the 8032's residue."""
+        from pet.rom_loader import load_pet4032_roms
+        from pet.bus_40xx import Bus40xx
+        from pet.machine import Machine
+        img, char = load_pet4032_roms(ROMS)
+        if img is None:
+            raise unittest.SkipTest("4032 ROMs not present")
+        bus = Bus40xx(img, char, screen_bytes=1024, ram_size=32768)
+        for i in range(len(bus.screen)):
+            bus.screen[i] = self.DIRT
+        m = Machine(bus)
+        m.run(20_000_000)
+        dirt = [i for i in range(1024) if bus.screen[i] == self.DIRT]
+        self.assertEqual(dirt, [], "4032 clear left residue")
+        self.assertIn("READY.", m.screen_text())
+
+
 if __name__ == "__main__":
     unittest.main()
