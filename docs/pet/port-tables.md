@@ -136,6 +136,19 @@ bytes). Golden decode: filename=PROG, start=$0400, end=$040E,
 data = 000b040a00992248492200000024. BASIC 4 fills the program tail with
 $AA where BASIC 1 used $24.
 
+**BASIC 2 header law [C, milestone 40, empirical]:** the kernal-2
+(901465-03) SAVE header differs from BASIC 1's — start = $0401 (the
+first token byte, skipping the $00 link byte at $0400) and end = $040D,
+and the program block carries only the 12 bytes $0401..$040C (no link
+byte, no tail; the loader restores the $00 at $0400 and the $AA filler
+on LOAD, so the round trip is byte-identical). BASIC 1: $0400/$040E with
+14 bytes including the link byte and a $24 tail; BASIC 4: $0400/$040E
+with a $AA tail. The waveform, gap law and copy law are identical
+across all three kernals. Decoder note: a real SAVE ends with the final
+~160-pulse end run and NO following marker, so split_units appends the
+trailing run as a final unit (the golden 2001 capture only closed its
+final unit because the window caught one extra $0110 latch write).
+
 **PTAP v1 container (pet/cassette.py, milestone 37):** magic b"PTAP",
 u16 version (1), u32 pulse count N, then N x u16 T2 latch values,
 little-endian — the ROM's own width command per pulse, reproducing the

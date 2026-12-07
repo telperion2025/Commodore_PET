@@ -1042,3 +1042,124 @@ class Test8032TapeRoundTrip(unittest.TestCase):
         self.assertTrue(c[0x78] > 60000)            # leader
         self.assertTrue(c[0xB0] > 1000 and c[0x60] > 1000)
         self.assertTrue(c[0x110] >= 4)               # block markers
+
+
+class Test3032TapeRoundTrip(unittest.TestCase):
+    """Milestone 40: LOAD round trip on the 4032-class machine with
+    the BASIC 2 kernal header conventions — the 3032 (32K, no CRTC,
+    edit-2-n editor, kernal-2.901465-03) [C].
+
+    The BASIC 2 kernal SAVE/LOAD waveform is the same law as the 2001
+    BASIC 1 and the 4032 BASIC 4 (milestones 39/48): the latch stream
+    opens with the $3400 motor-start gap, $78 leader, $B0/$60 data
+    pairs, $0110 block markers and one bare-gap entry.  play_tape is
+    machine-independent and replays the capture on a second 3032; the
+    BASIC 2 header conventions (header layout, $20 filename padding,
+    program tail filler) are read back from the capture itself.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        from pet.rom_loader import load_pet3032_roms
+        from pet.bus_2001 import Bus2001
+        from pet.machine import Machine2001
+        res = load_pet3032_roms(os.path.join(ROMS))
+        if res is None:
+            raise unittest.SkipTest("3032 ROMs not present")
+        cls.img, cls.char = res
+        # --- machine A: SAVE "PROG" (BASIC 2) ---
+        cls.bus_a = Bus2001(cls.img, cls.char, ram_size=32768)
+        cls.m_a = Machine2001(cls.bus_a)
+        cls.m_a.run(20_000_000)
+        cls.m_a.type_text('10 PRINT"HI"\r', hold=60000, gap=8000)
+        cls.m_a.type_text('SAVE"PROG"\r', hold=60000, gap=8000)
+        cls.m_a.run(300_000)
+        t2lo = [0]
+        latches = []
+        orig_w = cls.bus_a._io_write
+
+        def spy(addr, val):
+            if addr == 0xE848:
+                t2lo[0] = val
+            elif addr == 0xE849:
+                latches.append((val << 8) | t2lo[0])
+            orig_w(addr, val)
+        cls.bus_a._io_write = spy
+        cls.bus_a.cassette_sense_1 = True
+        cls.m_a.run(6_500_000)
+        cls.bus_a._io_write = orig_w
+        cls.latches = latches
+        # --- machine B: LOAD "PROG" from that tape ---
+        cls.bus_b = Bus2001(cls.img, cls.char, ram_size=32768)
+        cls.m_b = Machine2001(cls.bus_b)
+        cls.m_b.run(20_000_000)
+        cls.m_b.type_text('LOAD"PROG"\r', hold=60000, gap=8000)
+        cls.m_b.run(200_000)
+        cls.bus_b.play_tape(latches)
+        cls.bus_b.cassette_sense_1 = True
+        cls.m_b.run(7_000_000)
+
+    def test_program_round_trips(self):
+        """The loaded program is byte-identical to the saved one."""
+        ram_a = [self.bus_a.read(0x0400 + i) for i in range(16)]
+        ram_b = [self.bus_b.read(0x0400 + i) for i in range(16)]
+        self.assertEqual(ram_b, ram_a)
+        self.assertEqual(ram_b[:11],
+                         [0x00, 0x0B, 0x04, 0x0A, 0x00, 0x99,
+                          0x22, 0x48, 0x49, 0x22, 0x00])
+
+    def test_load_screen_sequence(self):
+        """PRESS PLAY / SEARCHING / FOUND / LOADING / READY appear."""
+        scr = self.m_b.screen_text()
+        self.assertIn("PRESS PLAY ON TAPE", scr)
+        self.assertIn("SEARCHING FOR PROG", scr)
+        self.assertIn("FOUND PROG", scr)
+        self.assertIn("LOADING", scr)
+        self.assertIn("READY.", scr)
+
+    def test_save_latch_law(self):
+        """The BASIC 2 SAVE follows the same waveform + gap law."""
+        self.assertEqual(self.latches[0], 0x3400)   # motor-start gap
+        gaps = [v for v in self.latches if v >= 0x3000]
+        self.assertEqual(len(gaps), 2)              # start + mid gap
+        self.assertEqual(self.latches[1], 0x78)     # leader follows
+        from collections import Counter
+        c = Counter(self.latches)
+        self.assertTrue(c[0x78] > 60000)            # leader
+        self.assertTrue(c[0xB0] > 1000 and c[0x60] > 1000)
+        self.assertTrue(c[0x110] >= 4)               # block markers
+
+    def test_basic2_header_conventions(self):
+        """BASIC 2 tape header law read back from the capture via
+        pet/cassette.py: header = 01, start lo/hi, end lo/hi, the
+        filename, $20-padded; copies paired 1-then-2 with the
+        countdown law; final unit the XOR of the data."""
+        from pet.cassette import read_tape
+        tape = read_tape(self.latches)
+        self.assertEqual(tape.filename, "PROG")
+        # BASIC 2 header law [C, empirical]: start = $0401 (the first
+        # token byte, SKIPPING the $00 link byte at $0400) and
+        # end = $040D — unlike BASIC 1 ($0400/$040E, m37-39).
+        self.assertEqual(tape.start, 0x0401)
+        self.assertEqual(tape.end, 0x040D)
+        pairs = tape.pairs                  # copy-1 block of each pair
+        self.assertEqual(len(pairs), 2)     # header pair + program pair
+        header = pairs[0]                   # copy 1 of the header
+        self.assertEqual(header.data[0], 0x01)
+        self.assertEqual(header.data[1], 0x01)
+        self.assertEqual(header.data[2], 0x04)
+        self.assertEqual(header.data[3], 0x0D)
+        self.assertEqual(header.data[4], 0x04)
+        self.assertEqual(bytes(header.data[5:5 + 4]),
+                         bytes([0x50, 0x52, 0x4F, 0x47]))   # "PROG"
+        self.assertEqual(set(header.data[9:]), {0x20})     # $20 padding
+        # BASIC 2 program block carries only $0401..$040C (12 bytes,
+        # no leading link byte, no tail) — the loader restores the
+        # $00 at $0400 and the $AA filler on LOAD (round-trip test).
+        prog = pairs[1]
+        self.assertTrue(prog.xor_ok)
+        self.assertEqual(len(prog.data), 12)
+        self.assertEqual(bytes(prog.data),
+                         bytes([0x0B, 0x04, 0x0A, 0x00, 0x99,
+                                0x22, 0x48, 0x49, 0x22, 0x00,
+                                0x00, 0x00]))

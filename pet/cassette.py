@@ -136,6 +136,15 @@ def split_units(latches):
             continue
         if started:
             cur.append(v)
+    # Milestone 40 [C]: a real SAVE ends with a ~160-pulse end run of
+    # $78 leader pulses and NO following marker, so the trailing run
+    # would otherwise be invisible to the unit list (the golden 2001
+    # capture only closed its final unit because the capture window
+    # caught one extra $0110 latch write).  Append the trailing run as
+    # a final unit so the reader can enforce the end-run law on the
+    # LAST copy too; read_tape skips >= END_RUN_MIN runs.
+    if started and cur:
+        units.append(cur)
     leader = len(latches)
     for u in units:
         leader -= len(u) + 2 * MARKER_PULSES
