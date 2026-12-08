@@ -12,7 +12,8 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from pet import d80
-from pet.d80 import D80, _sector_offset, _sectors_per_track
+from pet.d80 import (D80, _sector_offset, _sectors_per_track,
+                     blank_d80)
 
 
 def empty_image():
@@ -134,3 +135,77 @@ class TestDirectory(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestBlankAndWrite(unittest.TestCase):
+    """Milestone 75: the D80 write path — blank_d80 factory, the
+    Schepers BAM law (38/0 covers tracks 1-50, 38/3 covers 51-77,
+    5-byte entries), write_file, replace, and the 39/1..39/28
+    pre-chained directory (224 entries max)."""
+
+    def test_blank_disk(self):
+        img = blank_d80(b"TESTDISK", b"RW")
+        self.assertEqual(len(img), 533248)
+        d = D80(img)
+        self.assertEqual(d.directory(), [])
+        # 2083 sectors minus the whole directory track 39 (29) and
+        # the two BAM sectors on track 38
+        self.assertEqual(d.blocks_free(), 2052)
+        self.assertEqual(d.disk_name(), "TESTDISK")
+        self.assertEqual(d.disk_id(), b"RW")
+        self.assertEqual(d.dos_version(), b"2C")
+        # header links: 39/0 -> 38/0 -> 38/3 -> 39/1
+        h = _sector_offset(39, 0)
+        self.assertEqual((img[h], img[h + 1]), (38, 0))
+        b0 = _sector_offset(38, 0)
+        self.assertEqual((img[b0], img[b0 + 1]), (38, 3))
+        self.assertEqual((img[b0 + 4], img[b0 + 5]), (1, 51))
+        b3 = _sector_offset(38, 3)
+        self.assertEqual((img[b3], img[b3 + 1]), (39, 1))
+        self.assertEqual((img[b3 + 4], img[b3 + 5]), (51, 78))
+
+    def test_write_starts_at_38_1_and_reads_back(self):
+        payload = b"\x01\x04" + b"\x0b\x04\x0a\x00\x99\"HI\"\x00\x00\x00"
+        d = D80(blank_d80())
+        d2 = D80(d.write_file(b"PROG", payload))
+        e = d2.directory()[0]
+        self.assertEqual(e.name, "PROG")
+        self.assertEqual(e.ftype, "PRG")
+        # the documented blank-disk law: first data write at 38/1
+        self.assertEqual((e.start_track, e.start_sector), (38, 1))
+        self.assertEqual(d2.read_file("prog"), payload)
+        self.assertEqual(d2.blocks_free(), 2051)
+
+    def test_write_multi_sector_chain(self):
+        payload = bytes((i * 7) & 0xFF for i in range(1000))
+        d = D80(blank_d80())
+        d2 = D80(d.write_file("BIG", payload))
+        self.assertEqual(d2.directory()[0].size_sectors, 4)
+        self.assertEqual(d2.read_file("BIG"), payload)
+        self.assertEqual(d2.blocks_free(), 2052 - 4)
+
+    def test_write_replaces_same_name(self):
+        d = D80(blank_d80())
+        d = D80(d.write_file("PROG", b"\x01\x04AA"))
+        d = D80(d.write_file("PROG", bytes((i * 3) & 0xFF
+                                            for i in range(600))))
+        entries = d.directory()
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0].size_sectors, 3)
+        self.assertEqual(d.read_file("PROG"),
+                         bytes((i * 3) & 0xFF for i in range(600)))
+        self.assertEqual(d.blocks_free(), 2052 - 3)
+
+    def test_directory_spans_sectors(self):
+        # 9 files: the 9th lands in 39/2 (entry 0 of the next dir
+        # sector, sharing its first two bytes with the T/S link)
+        d = D80(blank_d80())
+        for k in range(9):
+            d = D80(d.write_file(b"F%d" % k, b"\x01\x04X"))
+        self.assertEqual([e.name for e in d.directory()],
+                         ["F%d" % k for k in range(9)])
+        # the F8 entry occupies bytes 2.. of sector 39/2 while its
+        # link bytes 0-1 stay intact
+        off = _sector_offset(39, 2)
+        self.assertEqual(d.image[off], 39)
+        self.assertEqual(d.image[off + 1], 3)

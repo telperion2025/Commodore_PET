@@ -208,9 +208,7 @@ side of this (geometry, header, directory, chains); VirtualDrive mounts by
 size sniff (533248 -> D80, 174848/175531 -> D64) and serves files through
 the real IEEE-488 spec protocol (name keys are raw $A0-stripped name bytes).
 
-## IEEE-488 BASIC 4 disk law (S6 curation, milestone 74) [C]
-
-**Provenance:** traced empirically (Ace method) on the booted 8032
+## IEEE-488 BASIC 4 disk law (S6 curation, milestone 74) [C]**Provenance:** traced empirically (Ace method) on the booted 8032
 (BASIC 4 kernal 901465-22) with the IEEE-488 virtual drive attached,
 milestone 74 — LOAD"PROG",8 and DIRECTORY end to end, the listing
 cross-checked byte-for-byte against a real PET DIRECTORY dump
@@ -261,3 +259,49 @@ third prints; two pairs per file line) reading one bus byte per
 TALK/UNTALK cycle, then payload chars to the $00 (parser
 basic-4-d000 $D875-$D917, pair loop $D8A5, print $CF83).
 
+
+## D64/D80 write path + format corrections (milestone 75) [C/S]
+
+**Two m66 format bugs the write path exposed [S, Schepers D64.TXT,
+corrected m75]:**
+- The 1541 zone table was wrong. Real law: **21 sectors for ALL of
+  tracks 1-17**, then 19 (tracks 18-24), 18 (25-30), 17 (31-35) —
+  35 tracks, 683 sectors, 174848 bytes (the exact size mount_image
+  already sniffed). The old 20/19/18/17/16-zone table (34 tracks,
+  618 sectors) could not address real images at all.
+- The D64 directory "+2 shift" applies ONLY to entry 1. Entries sit
+  at $02 (entry 1), then $20, $40, ..., $E0 — entry 1's tail
+  overlaps entry 2's unused first two bytes. The m66 reader used
+  2+i*32 for every entry; entries 2-8 of any real disk misread.
+
+**Kernal DSAVE wire law (BASIC 4, device 8) [C, empirical, m75]:**
+LISTEN 8 + SEC $F1 (OPEN channel 1) + name bytes with ATN released
+(the name carries the `0:` drive prefix, e.g. `0:PROG`) + UNLISTEN;
+then LISTEN 8 + SEC $61 (data channel 1) + the load-address-prefixed
+file bytes + UNLISTEN; then LISTEN 8 + SEC $E1 (CLOSE channel 1) +
+UNLISTEN. The CLOSE is what commits the file to the drive (data is
+buffered per channel until then). LOAD is the channel-0 form of the
+same law (OPEN $F0, read $60); the kernal CLOSEs channel 0 after a
+load, which is a harmless no-op on the device.
+
+**Write law (pet/d64.py, pet/d80.py, m75):**
+- BAM bookkeeping: D64 4-byte entries on 18/0 (count + 3 bitmap
+  bytes, MSB-first, 1 = free), whole directory track used at format
+  (canonical 664 blocks free); D80 5-byte entries (count + 4 bitmap
+  bytes), 38/0 covers tracks 1-50, 38/3 covers 51-77, whole track 39
+  used (2052 free on a blank 8050).
+- Data chains: first-fit from the BAM. D64 scans tracks 1-17 then
+  19-35; D80 starts at 38/1 (the documented blank-disk law "first
+  data write on a blank disk starts at 38/1"), skipping the BAM
+  sectors, then tracks 40-77 and 1-37. Allocation ORDER is an
+  emulator choice; the formats are law.
+- Save-in-place: writing a name that exists frees the old chain and
+  reuses the same directory slot (SAVE@ semantics).
+- blank_d64()/blank_d80(): formatted-blank factories (D64 dir chain
+  18/1..18/18 pre-built, 144 entries; D80 dir chain 39/1..39/28,
+  224 entries — the format limit; header links 39/0 -> 38/0 -> 38/3
+  -> 39/1 on the D80).
+- DIRECTORY after a save: a container-mounted VirtualDrive
+  synthesizes the "$" stream (m74 format) from the container's
+  directory + BAM free count; disk name/ID/DOS bytes come from the
+  image header (D64 "2A", D80 "2C").

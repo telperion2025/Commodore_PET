@@ -54,11 +54,42 @@ UNLISTEN = 0x3F
 UNTALK = 0x5F
 
 
+def _dos_line(link, num, payload):
+    """One line of the DOS '$' directory stream [C, milestone 74]:
+    forward link, 16-bit line number (block count; 0 for the title),
+    payload bytes, $00 terminator."""
+    return bytes(link) + bytes([num & 0xFF, num >> 8]) + payload + b"\x00"
+
+
+def _dos_stream(name, entries, free, disk_id=b"RW", dos=b"2A"):
+    """The PET DOS '$' file [C, milestone 74/75, empirical]: load
+    address $0401, a title line (RVS-on $12, quote, 16-char padded
+    name, quote, space, 2-char disk ID, space, 2-char DOS version),
+    one line per file (block count as line#, quoted name, type), a
+    free line, and the empty end-of-program link."""
+    out = bytearray(b"\x01\x04")
+    body = (b"\x12\x22" + name + b" " * (16 - len(name)) +
+            b"\x22\x20" + disk_id + b"\x20" + dos)
+    out += _dos_line(bytes([0x1F, 0x04]), 0, body)
+    link = 0x3F
+    for fname, ftype, blocks in entries:
+        pad = 3 if len(fname) < 9 else 2
+        payload = (b" " * pad + b'"' + fname + b'"' +
+                   b" " * (6 - pad) + ftype + b" " * 2)
+        out += _dos_line(bytes([link, 0x04]), blocks, payload)
+        link += 0x20
+    out += _dos_line(bytes([link, 0x04]), free,
+                     b"BLOCKS FREE." + b" " * 19)
+    out += b"\x00\x00"
+    return bytes(out)
+
+
 class VirtualDrive:
     """A named file directory served over the IEEE bus (device 8)."""
 
     def __init__(self, files=None):
         self.files = {}
+        self.container = None     # D64/D80 object when an image is mounted
         for k, v in (files or {}).items():
             self.mount_file(k, v)  # name -> bytes
         self.mounted = True
@@ -80,6 +111,7 @@ class VirtualDrive:
             disk = D80.from_file(path)
         else:
             raise ValueError("unrecognised container size %d" % size)
+        self.container = disk   # [C, m75] write path + '$' synthesis
         for e in disk.directory():
             # key on the raw name bytes (padded $A0 stripped) so the
             # monitor's spec parsing (which works in raw bytes) matches
@@ -90,6 +122,7 @@ class VirtualDrive:
     def mount_d64(self, path):
         from pet.d64 import D64
         disk = D64.from_file(path)
+        self.container = disk   # [C, m75]
         for e in disk.directory():
             self.mount_file(e.raw_name, e.read())
         return disk
@@ -97,6 +130,7 @@ class VirtualDrive:
     def mount_d80(self, path):
         from pet.d80 import D80
         disk = D80.from_file(path)
+        self.container = disk   # [C, m75]
         for e in disk.directory():
             self.mount_file(e.raw_name, e.read())
         return disk
@@ -105,8 +139,61 @@ class VirtualDrive:
         self.files = {}
         self.mounted = False
 
+    # ---- spec parsing / write path [C, milestone 75] ------------------
+
+    @staticmethod
+    def parse_spec(spec):
+        """Parse an IEEE file spec like '1:\\xffsetup,PRG' -> b'setup'.
+        The BASIC 4 kernal sends DSAVE names with a drive prefix
+        ('0:PROG'); LOAD names bare; both resolve to the raw name key."""
+        for name in spec.split(b"\x00"):
+            s = name
+            # strip a drive prefix like '1:' or '0:'
+            if b":" in s:
+                s = s.split(b":", 1)[1]
+            # strip padding bytes
+            s = s.strip(b"\xff\x00 ")
+            # strip a ',TYPE' suffix
+            if b"," in s:
+                s = s.split(b",", 1)[0]
+            s = s.strip(b"\x00\xff ")
+            if s:
+                return s
+        return None
+
+    def store(self, spec, data):
+        """Commit a saved file (the CLOSE of a write channel, m75):
+        update the files table and, if a container is mounted, write
+        the file into the image per the real BAM/chain/directory law."""
+        name = spec if isinstance(spec, bytes) else \
+            (self.parse_spec(spec) or b"FILE")
+        self.mount_file(name, data)
+        if self.container is not None:
+            cls = type(self.container)
+            self.container = cls(self.container.write_file(name, data))
+            self._refresh_from_container()
+        return name
+
+    def _refresh_from_container(self):
+        self.files = {}
+        for e in self.container.directory():
+            self.mount_file(e.raw_name, e.read())
+
+    def _dos_directory_stream(self):
+        """Synthesize the DOS '$' stream (m74 format law) from the
+        mounted container: title line, one line per file, free line."""
+        c = self.container
+        entries = [(e.raw_name, e.ftype.encode(), e.size_sectors)
+                   for e in c.directory()]
+        name = c.disk_name()
+        name_b = name.encode() if isinstance(name, str) else bytes(name)
+        return _dos_stream(name_b, entries, c.blocks_free(),
+                           c.disk_id(), c.dos_version())
+
     def lookup(self, spec):
-        """Parse an IEEE file spec like '1:\\xffsetup,PRG' -> 'setup'."""
+        """Parse an IEEE file spec like '1:\\xffsetup,PRG' -> 'setup'.
+        A '$' spec on a container-mounted drive serves the synthesized
+        DOS directory stream [C, milestone 75]."""
         for name in spec.split(b"\x00"):
             s = name
             # strip a drive prefix like '1:' or '0:'
@@ -120,6 +207,8 @@ class VirtualDrive:
             s = s.strip(b"\x00\xff ")
             if s in self.files:
                 return self.files[s]
+        if self.container is not None and b"$" in spec:
+            return self._dos_directory_stream()
         return None
 
 
@@ -147,6 +236,8 @@ class IEEE488Device:
         # protocol state
         self.listening = False
         self.listen_pending = False  # LISTEN carrying a fresh spec [C, m74]
+        self.listen_mode = None  # (kind, channel) of the sec byte [C, m75]
+        self.chan = {}          # open write channels: n -> {name, buf}
         self.talking = False
         self.atn_command = False    # last byte went under ATN
         self.name_buf = bytearray()
@@ -250,8 +341,18 @@ class IEEE488Device:
         if self.ctl_atn:
             self._decode_atn_byte(byte)
         elif self.listening:
-            self.name_buf.append(byte)
-            self.log.append("RCV %02x %s" % (byte, chr(byte) if 32 <= byte < 127 else ""))
+            if self.listen_mode is not None and self.listen_mode[0] == "data":
+                # write-channel data byte [C, m75]: buffered per channel,
+                # committed when the kernal CLOSEs the channel ($E0+n)
+                ch = self.listen_mode[1]
+                if ch in self.chan:
+                    self.chan[ch]["buf"].append(byte)
+                self.log.append("RCV %02x %s" % (
+                    byte, chr(byte) if 32 <= byte < 127 else ""))
+            else:
+                self.name_buf.append(byte)
+                self.log.append("RCV %02x %s" % (
+                    byte, chr(byte) if 32 <= byte < 127 else ""))
 
     def _dav_released(self):
         self.nrfd_low = 250   # busy, then ready for the next byte
@@ -260,15 +361,18 @@ class IEEE488Device:
         if b == UNLISTEN:
             self.listening = False
             if self.listen_pending:
-                # UNLISTEN terminating an actual LISTEN with a fresh
-                # spec: look the file up and queue it [C, m74]
+                # UNLISTEN terminating an actual LISTEN: act on the
+                # channel mode [C, m75]; the m74 read-serve is the
+                # open-channel-0 case
                 self.listen_pending = False
+                mode, self.listen_mode = self.listen_mode, None
                 self.log.append("UNLISTEN")
-                self._serve_request()
+                self._unlisten_action(mode)
             else:
                 # bare UNLISTEN between reads (the $F0D7 command
                 # sender): the channel holds, nothing is re-served
                 # and the talk position is NOT reset [C, m74]
+                self.listen_mode = None
                 self.log.append("UNLISTEN (no spec; channel holds)")
         elif b == UNTALK:
             self.talking = False
@@ -276,15 +380,59 @@ class IEEE488Device:
         elif (b & 0xE0) == LISTEN and (b & 0x1F) == 8:
             self.listening = True
             self.listen_pending = True   # a fresh spec is coming [C, m74]
+            self.listen_mode = None      # set by the sec byte [C, m75]
             self.name_buf = bytearray()
             self.log.append("LISTEN 8")
         elif (b & 0xE0) == TALK and (b & 0x1F) == 8:
             self.talking = True
             self.log.append("TALK 8")
-        elif (b & 0xE0) == 0x60:
+        elif (b & 0xF0) == 0xF0:
+            # secondary $F0+n: OPEN channel n; the name follows with
+            # ATN released [C, m75]
+            self.listen_mode = ("open", b & 0x0F)
+            self.log.append("SEC %02x" % b)
+        elif (b & 0xF0) == 0x60:
+            # secondary $60+n: data channel n (write when listening,
+            # read when talking) [C, m74/m75]
+            self.listen_mode = ("data", b & 0x0F)
+            self.log.append("SEC %02x" % b)
+        elif (b & 0xF0) == 0xE0:
+            # secondary $E0+n: CLOSE channel n; the UNLISTEN that
+            # follows commits a write channel to the drive [C, m75]
+            self.listen_mode = ("close", b & 0x0F)
             self.log.append("SEC %02x" % b)
         else:
             self.log.append("ATN %02x" % b)
+
+    def _unlisten_action(self, mode):
+        """What a pending UNLISTEN does, per the sec-byte mode
+        [C, milestone 75]."""
+        if mode is None or mode[0] == "open" and mode[1] == 0:
+            # channel 0 open (or a bare LISTEN+UNLISTEN, the Waterloo
+            # monitor's form): serve the file spec for the talk phase
+            self._serve_request()
+            return
+        if mode[0] == "open":
+            ch = mode[1]
+            name = self.drive.parse_spec(bytes(self.name_buf)) \
+                if hasattr(self.drive, "parse_spec") else bytes(self.name_buf)
+            self.chan[ch] = {"name": name, "buf": bytearray()}
+            self.log.append("OPEN ch%d %r" % (ch, name))
+        elif mode[0] == "close":
+            ch = mode[1]
+            if ch in self.chan:
+                name = self.chan[ch]["name"]
+                data = bytes(self.chan[ch]["buf"])
+                del self.chan[ch]
+                if name is not None and self.drive.mounted:
+                    stored = self.drive.store(name, data)
+                    self.log.append("WROTE %r (%d bytes)" % (stored, len(data)))
+                else:
+                    self.log.append("CLOSE ch%d (no file)" % ch)
+            else:
+                self.log.append("CLOSE ch%d" % ch)
+        # ("data", n): end of the data phase; the channel stays open
+        # until the kernal CLOSEs it [C, m75]
 
     # ---- talker role (device -> controller) ---------------------------
 

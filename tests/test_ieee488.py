@@ -348,6 +348,221 @@ class Test8032DiskCommands(unittest.TestCase):
                          len(build_directory_stream()) + len(self.PRG))
 
 
+class TestDeviceWriteChannel(unittest.TestCase):
+    """Milestone 75: the kernal's DSAVE wire law [C, empirical]:
+    LISTEN 8 + SEC $F1 (OPEN channel 1) + name (with the '0:' drive
+    prefix) + UNLISTEN; LISTEN 8 + SEC $61 (data, channel 1) + the
+    load-address-prefixed file bytes + UNLISTEN; LISTEN 8 + SEC $E1
+    (CLOSE channel 1) + UNLISTEN, which commits the file to the
+    drive."""
+
+    def _drive(self):
+        return VirtualDrive()
+
+    def _save_over_wire(self, dev, name_bytes, data):
+        h = DevHarness(dev)
+        # OPEN channel 1 with the name
+        h.atn_assert()
+        h.send_byte(LISTEN | 8)
+        h.send_byte(0xF1)
+        h.atn_release()
+        for ch in name_bytes:
+            h.send_byte(ch)
+        h.atn_assert()
+        h.send_byte(UNLISTEN)
+        # data phase
+        h.atn_release()
+        h.atn_assert()
+        h.send_byte(LISTEN | 8)
+        h.send_byte(0x61)
+        h.atn_release()
+        for b in data:
+            h.send_byte(b)
+        h.atn_assert()
+        h.send_byte(UNLISTEN)
+        # CLOSE channel 1 -> commit
+        h.atn_release()
+        h.atn_assert()
+        h.send_byte(LISTEN | 8)
+        h.send_byte(0xE1)
+        h.atn_assert()
+        h.send_byte(UNLISTEN)
+        h.atn_release()
+        return dev
+
+    def test_dsave_commits_on_close(self):
+        dev = IEEE488Device(self._drive())
+        data = b"\x01\x04" + b"\x0b\x04\x0a\x00\x99\"HI\"\x00\x00\x00"
+        self._save_over_wire(dev, b"0:PROG", data)
+        self.assertEqual(dev.drive.files[b"PROG"], data)
+        self.assertIn("WROTE b'PROG' (14 bytes)", dev.log)
+        self.assertIn("OPEN ch1 b'PROG'", dev.log)
+        # tx_count untouched: a save never talks
+        self.assertEqual(dev.tx_count, 0)
+
+    def test_close_without_open_is_harmless(self):
+        # the kernal CLOSEs channel 0 after a LOAD: no write channel,
+        # no commit, no crash
+        dev = IEEE488Device(VirtualDrive({b"p": b"AB"}))
+        h = DevHarness(dev)
+        h.atn_assert()
+        h.send_byte(LISTEN | 8)
+        h.send_byte(0xE0)
+        h.atn_assert()
+        h.send_byte(UNLISTEN)
+        h.atn_release()
+        self.assertIn("CLOSE ch0", dev.log)
+
+    def test_load_still_serves_after_save_law(self):
+        # the m74 read path (open channel 0) is unchanged by the
+        # channel modes
+        dev = IEEE488Device(VirtualDrive({b"p": b"AB"}))
+        h = DevHarness(dev)
+        h.atn_assert()
+        h.send_byte(LISTEN | 8)
+        h.send_byte(0xF0)
+        h.atn_release()
+        h.send_byte(ord("p"))
+        h.atn_assert()
+        h.send_byte(UNLISTEN)
+        h.atn_release()
+        h.atn_assert()
+        h.send_byte(TALK | 8)
+        h.atn_release()
+        dev.io_write(PIA2_CRA, 0x04)
+        h.pb(0xFF)
+        h.pb(0xFD)
+        dev.io_write(PIA2_CRA, 0x0C)
+        self.assertEqual(dev.tx_count, 1)
+
+
+class TestContainerWriteAndDirectory(unittest.TestCase):
+    """Milestone 75: store() through a mounted container writes the
+    real image (BAM/chain/directory), and a '$' lookup synthesizes
+    the DOS directory stream from the container."""
+
+    def _mounted(self, blank, cls, size):
+        import tempfile
+        with tempfile.NamedTemporaryFile(delete=False) as f:
+            f.write(blank)
+            path = f.name
+        try:
+            drv = VirtualDrive()
+            drv.mount_image(path)   # sniffs the size
+            self.assertIsInstance(drv.container, cls)
+            return drv
+        finally:
+            os.unlink(path)
+
+    def test_d64_store_and_dollar(self):
+        from pet.d64 import D64, blank_d64
+        drv = self._mounted(blank_d64(b"TESTDISK", b"RW"), D64, 174848)
+        self.assertEqual(drv.container.blocks_free(), 664)
+        stream = drv.lookup(b"$")
+        # empty listing: load addr + title line + free line + end link
+        # (30-byte title line, 36-byte free line)
+        self.assertIn(b'TESTDISK', stream)
+        self.assertEqual(len(stream), 70)
+        data = b"\x01\x04" + b"\x0b\x04\x0a\x00\x99\"HI\"\x00\x00\x00"
+        drv.store(b"PROG", data)
+        self.assertEqual(drv.lookup(b"0:PROG,P"), data)
+        self.assertEqual(drv.container.read_file("PROG"), data)
+        self.assertEqual(drv.container.blocks_free(), 663)
+        stream = drv.lookup(b"$")
+        self.assertIn(b'"PROG"', stream)
+        # 663 as the free-block line number (little-endian in the
+        # stream, right after the link of the free line)
+        self.assertIn(bytes([0x97, 0x02]) + b"BLOCKS FREE.", stream)
+
+    def test_d80_store_and_dollar(self):
+        from pet.d80 import D80, blank_d80
+        drv = self._mounted(blank_d80(b"TESTDISK", b"RW"), D80, 533248)
+        self.assertEqual(drv.container.blocks_free(), 2052)
+        data = b"\x01\x04AB"
+        drv.store(b"SUBLEN", data)
+        self.assertEqual(drv.container.read_file("sublen"), data)
+        e = drv.container.directory()[0]
+        self.assertEqual((e.start_track, e.start_sector), (38, 1))
+        stream = drv.lookup(b"$")
+        self.assertIn(b"2C", stream)          # the 8050 DOS version
+        self.assertIn(b'"SUBLEN"', stream)
+        self.assertIn(bytes([0x03, 0x08]) + b"BLOCKS FREE.", stream)  # 2051
+
+
+class Test8032DiskSave(unittest.TestCase):
+    """Milestone 75 acceptance: DSAVE to disk from BASIC 4 on the
+    booted 8032 with a blank D64 mounted — the full write round trip
+    through the real kernal [C, empirical, full-cycle]."""
+
+    @classmethod
+    def setUpClass(cls):
+        from pet.rom_loader import load_pet8032_roms
+        from pet.bus_40xx import Bus40xx
+        from pet.machine import Machine
+        from pet.d64 import D64, blank_d64
+        res = load_pet8032_roms(ROMS)
+        if res is None:
+            raise unittest.SkipTest("8032 ROMs not present")
+        img, char = res
+        cls.dev = IEEE488Device(VirtualDrive())
+        cls.dev.drive.container = D64(blank_d64(b"TESTDISK", b"RW"))
+        cls.dev.drive._refresh_from_container()
+        cls.bus = Bus40xx(img, char, screen_bytes=2048, ram_size=32768)
+        cls.bus.ieee = cls.dev
+        cls.m = Machine(cls.bus)
+        cls.m.run(20_000_000)
+        cls.m.type_text('10 PRINT"HI"\r', hold=60000, gap=8000)
+        cls.m.run(2_000_000)
+        cls.m.type_text('DSAVE"PROG"\r', hold=60000, gap=8000)
+        cls.m.run(20_000_000)
+        cls.save_text = cls.m.screen_text()
+        cls.saved_image = cls.dev.drive.container.image
+        cls.m.type_text("NEW\r", hold=60000, gap=8000)
+        cls.m.run(1_000_000)
+        cls.m.type_text('LOAD"PROG",8\r', hold=60000, gap=8000)
+        cls.m.run(12_000_000)
+        cls.load_text = cls.m.screen_text()
+        cls.m.type_text("RUN\r", hold=60000, gap=8000)
+        cls.m.run(4_000_000)
+        cls.run_text = cls.m.screen_text()
+        cls.m.type_text("DIRECTORY\r", hold=60000, gap=8000)
+        cls.m.run(16_000_000)
+        cls.dir_text = cls.m.screen_text()
+
+    def test_dsave_writes_the_disk(self):
+        """DSAVE returns cleanly and the file is IN THE IMAGE: a fresh
+        D64 over the saved bytes lists PROG with the right payload."""
+        from pet.d64 import D64
+        self.assertIn("DSAVE\"PROG\"", self.save_text)
+        self.assertIn("READY.", self.save_text)
+        d = D64(self.saved_image)
+        entries = d.directory()
+        self.assertEqual([e.name for e in entries], ["PROG"])
+        self.assertEqual(entries[0].ftype, "PRG")
+        self.assertTrue(entries[0].closed)
+        self.assertEqual(entries[0].size_sectors, 1)
+        self.assertEqual(d.read_file("PROG"),
+                         b"\x01\x04" + b"\x0b\x04\x0a\x00"
+                         b"\x99\"HI\"\x00\x00\x00")
+        self.assertEqual(d.blocks_free(), 663)
+
+    def test_saved_file_loads_and_runs(self):
+        """NEW + LOAD"PROG",8 + RUN: the save round-trips through the
+        kernal — the loaded program runs and prints its output."""
+        self.assertIn("SEARCHING FOR PROG", self.load_text)
+        self.assertIn("LOADING", self.load_text)
+        self.assertIn("READY.", self.load_text)
+        self.assertIn("HI", self.run_text)
+
+    def test_directory_lists_the_saved_file(self):
+        """DIRECTORY synthesizes the '$' stream from the container:
+        title, the PROG line, and the decremented free count."""
+        self.assertIn(' 0 "TESTDISK        " RW 2A', self.dir_text)
+        self.assertIn(' 1    "PROG"   PRG', self.dir_text)
+        self.assertIn(" 663 BLOCKS FREE.", self.dir_text)
+        self.assertIn("READY.", self.dir_text)
+
+
 class TestSuperpetIeeeLoad(unittest.TestCase):
     def test_monitor_loads_file_from_virtual_drive(self):
         """Full-transaction test against the real Waterloo ROM: the
