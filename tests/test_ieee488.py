@@ -138,17 +138,214 @@ class TestDeviceTalker(unittest.TestCase):
         pb = h.read_pb()
         self.assertEqual(pb & 0x80, 0)               # DAV low
         self.assertEqual(dev.io_read(PIA2_ORA, 0), (~ord("A")) & 0xFF)
-        # controller latched: NDAC released
+        # controller latch step (ROM $BF00/$F1DC): NRFD low, then NDAC
+        # released.  An NDAC release WITHOUT the NRFD-low latch is a
+        # command-phase wiggle, not an accept (milestone 74).
+        h.pb(0xFD)                       # NRFD out low (armed)
         dev.io_write(PIA2_CRA, 0x0C)
         pb = h.read_pb()
         self.assertEqual(pb & 0x80, 0x80)             # DAV released
-        # second byte
+        # second byte (controller releases NRFD again, NDAC low)
+        h.pb(0xFF)
         dev.io_write(PIA2_CRA, 0x04)
         pb = h.read_pb()
         self.assertEqual(pb & 0x80, 0)
         self.assertEqual(dev.io_read(PIA2_ORA, 0), (~ord("B")) & 0xFF)
+        # EOI rides the final byte (PIA1 PA bit 6, active low)
+        self.assertFalse(dev.io_read(0x10, 0xFF) & 0x40)
+        h.pb(0xFD)
         dev.io_write(PIA2_CRA, 0x0C)
         self.assertEqual(dev.tx_count, 2)
+        # EOI released once the final byte is accepted
+        self.assertTrue(dev.io_read(0x10, 0xFF) & 0x40)
+
+    def test_command_phase_ndac_release_retracts_not_consumes(self):
+        """Milestone 74 talker law: an NDAC release without the NRFD-low
+        latch step (the ROM $F0D7 command-phase CRA $3C write, sent with
+        ATN released between every pair of DIRECTORY reads) must take
+        DAV high and hold the SAME byte -- it may not consume it, or
+        the stream skews one byte per read pair."""
+        dev = IEEE488Device(VirtualDrive({b"p": b"AB"}))
+        h = DevHarness(dev)
+        h.atn_assert()
+        h.send_byte(LISTEN | 8)
+        h.atn_release()
+        h.send_byte(ord("p"))
+        h.atn_assert()
+        h.send_byte(UNLISTEN)
+        h.atn_release()
+        h.atn_assert()
+        h.send_byte(TALK | 8)
+        h.atn_release()
+        dev.io_write(PIA2_CRA, 0x04)
+        h.pb(0xFF)
+        self.assertEqual(dev.io_read(PIA2_ORA, 0), (~ord("A")) & 0xFF)
+        # command-phase wiggle: NDAC released with NRFD still high
+        dev.io_write(PIA2_CRA, 0x0C)
+        self.assertEqual(dev.tx_count, 0)             # byte NOT consumed
+        self.assertFalse(dev.dav_low)                 # DAV taken high
+        # the next real handshake re-presents the SAME byte
+        dev.io_write(PIA2_CRA, 0x04)
+        h.pb(0xFF)
+        self.assertEqual(dev.io_read(PIA2_ORA, 0), (~ord("A")) & 0xFF)
+        h.pb(0xFD)
+        dev.io_write(PIA2_CRA, 0x0C)
+        self.assertEqual(dev.tx_count, 1)
+        # and the stream continues in order
+        dev.io_write(PIA2_CRA, 0x04)
+        h.pb(0xFF)
+        self.assertEqual(dev.io_read(PIA2_ORA, 0), (~ord("B")) & 0xFF)
+
+    def test_bare_unlisten_holds_the_channel(self):
+        """Milestone 74 channel law: a bare UNLISTEN (no preceding LISTEN
+        with a fresh spec, the $F0D7 command sender's trailing byte)
+        must not re-serve the file or reset the talk position."""
+        dev = IEEE488Device(VirtualDrive({b"p": b"AB"}))
+        h = DevHarness(dev)
+        h.atn_assert()
+        h.send_byte(LISTEN | 8)
+        h.atn_release()
+        h.send_byte(ord("p"))
+        h.atn_assert()
+        h.send_byte(UNLISTEN)          # real serve
+        h.atn_release()
+        h.atn_assert()
+        h.send_byte(TALK | 8)
+        h.atn_release()
+        dev.io_write(PIA2_CRA, 0x04)
+        h.pb(0xFF)
+        h.pb(0xFD)
+        dev.io_write(PIA2_CRA, 0x0C)    # accept byte 0
+        self.assertEqual(dev.tx_count, 1)
+        # bare UNLISTEN mid-stream: channel holds
+        h.atn_assert()
+        h.send_byte(UNLISTEN)
+        h.atn_release()
+        self.assertIn("UNLISTEN (no spec; channel holds)", dev.log)
+        self.assertEqual(dev.tx_count, 1)     # nothing re-served
+        self.assertEqual(dev.talk_pos, 1)    # position preserved
+        # the stream resumes with byte 1
+        h.atn_assert()
+        h.send_byte(TALK | 8)
+        h.atn_release()
+        dev.io_write(PIA2_CRA, 0x04)
+        h.pb(0xFF)
+        self.assertEqual(dev.io_read(PIA2_ORA, 0), (~ord("B")) & 0xFF)
+
+
+def _dir_line(link, num, payload):
+    """One line of the DOS "$" directory stream [C, milestone 74]:
+    forward link, 16-bit line number (block count; 0 for the title),
+    payload bytes, $00 terminator."""
+    return link + bytes([num & 0xFF, num >> 8]) + payload + b"\x00"
+
+
+def build_directory_stream(name=b"TESTDISK", entries=((b"PROG", 1),),
+                           free=664, disk_id=b"RW", dos=b"2A"):
+    """Synthetic "$" file in the real PET DOS format [C, milestone 74,
+    empirical]: load address $0401, then a title line (link, line# 0,
+    RVS-on $12, quote, 16-char padded name, quote, space, 2-char disk
+    ID, space, 2-char DOS version), one 32-byte-style line per file
+    (link, block count as line#, quoted name, PRG type), a free line
+    (link, free block count as line#, "BLOCKS FREE." padded to the
+    line), and the empty end-of-program link."""
+    out = bytearray(b"\x01\x04")
+    body = (b"\x12\x22" + name + b" " * (16 - len(name)) +
+            b"\x22\x20" + disk_id + b"\x20" + dos)
+    out += _dir_line(bytes([0x1F, 0x04]), 0, body)
+    link = 0x3F
+    for fname, blocks in entries:
+        pad = 3 if len(fname) < 9 else 2
+        payload = (b" " * pad + b'"' + fname + b'"' +
+                   b" " * (6 - pad) + b"PRG" + b" " * 2)
+        out += _dir_line(bytes([link, 0x04]), blocks, payload)
+        link += 0x20
+    out += _dir_line(bytes([link, 0x04]), free,
+                     b"BLOCKS FREE." + b" " * 19)
+    out += b"\x00\x00"
+    return bytes(out)
+
+
+class Test8032DiskCommands(unittest.TestCase):
+    """Milestone 74: 6502-side device 8 wiring -- BASIC 4 LOAD and
+    DIRECTORY on the booted 8032 with the IEEE-488 virtual drive
+    attached [C, empirical, full-cycle].
+
+    Kernal law captured from the ROM and the wire: LOAD opens the
+    channel with LISTEN 8 + SEC $F0 + filename + UNLISTEN, then reads
+    via TALK 8 + SEC $60 with EOI (PIA1 PA bit 6, active low, ROM
+    $F1E4 BIT $E810) terminating the transfer.  DIRECTORY parses the
+    drive's "$" stream without loading it: three byte-pairs are read
+    for the title (load address, link, line# -- the third pair prints),
+    then two pairs per file line (link, block count), printing each
+    line number followed by the payload bytes up to the $00, one bus
+    byte per TALK/UNTALK cycle.  The talker device law that makes this
+    parse correctly: an NDAC release without the controller's NRFD-low
+    latch step (the ROM $F0D7 command-phase CRA $3C write) retracts
+    the byte instead of consuming it.
+    """
+
+    PRG = bytes([0x01, 0x04,             # load address $0401
+                 0x0B, 0x04, 0x0A, 0x00,  # line 10
+                 0x99, 0x22, 0x48, 0x49, 0x22, 0x00,  # PRINT"HI"
+                 0x00, 0x00])            # end of program
+
+    @classmethod
+    def setUpClass(cls):
+        from pet.rom_loader import load_pet8032_roms
+        from pet.bus_40xx import Bus40xx
+        from pet.machine import Machine
+        res = load_pet8032_roms(ROMS)
+        if res is None:
+            raise unittest.SkipTest("8032 ROMs not present")
+        img, char = res
+        cls.dev = IEEE488Device(VirtualDrive({
+            b"PROG": cls.PRG,
+            b"$": build_directory_stream()}))
+        cls.bus = Bus40xx(img, char, screen_bytes=2048, ram_size=32768)
+        cls.bus.ieee = cls.dev
+        cls.m = Machine(cls.bus)
+        cls.m.run(20_000_000)
+        cls.m.type_text('LOAD"PROG",8\r', hold=60000, gap=8000)
+        cls.m.run(12_000_000)
+        cls.load_text = cls.m.screen_text()
+        cls.m.type_text("RUN\r", hold=60000, gap=8000)
+        cls.m.run(4_000_000)
+        cls.run_text = cls.m.screen_text()
+        cls.m.type_text("DIRECTORY\r", hold=60000, gap=8000)
+        cls.m.run(12_000_000)
+        cls.dir_text = cls.m.screen_text()
+
+    def test_load_from_device8(self):
+        """LOAD"PROG",8: SEARCHING/LOADING, back at READY."""
+        self.assertIn("SEARCHING FOR PROG", self.load_text)
+        self.assertIn("LOADING", self.load_text)
+        self.assertIn("READY.", self.load_text)
+        # the tokenized program landed at $0401 (link, line 10,
+        # PRINT"HI"); BASIC 4 pads the post-program tail with $AA
+        self.assertEqual(bytes(self.bus.ram[0x0401:0x040D]),
+                         self.PRG[2:14])
+        self.assertEqual(self.bus.ram[0x040D], 0xAA)
+
+    def test_loaded_program_runs(self):
+        """RUN after the load prints the program's output."""
+        self.assertIn("HI", self.run_text)
+        self.assertIn("READY.", self.run_text)
+
+    def test_directory_listing(self):
+        """DIRECTORY prints the drive's "$" stream as a listing:
+        title line, one line per file (block count as line number),
+        free-blocks line -- the real PET DOS format."""
+        self.assertIn(' 0 "TESTDISK        " RW 2A', self.dir_text)
+        self.assertIn(' 1    "PROG"   PRG', self.dir_text)
+        self.assertIn(" 664 BLOCKS FREE.", self.dir_text)
+        self.assertIn("READY.", self.dir_text)
+
+    def test_directory_stream_read_once_in_order(self):
+        """The whole "$" stream was handed over exactly once (no
+        channel restarts mid-listing) and the LOAD file too."""
+        self.assertEqual(self.dev.tx_count,
+                         len(build_directory_stream()) + len(self.PRG))
 
 
 class TestSuperpetIeeeLoad(unittest.TestCase):

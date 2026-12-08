@@ -207,3 +207,57 @@ $00-01 of slots 2-8 are zeroed. Data T/S chains read identically to D64
 side of this (geometry, header, directory, chains); VirtualDrive mounts by
 size sniff (533248 -> D80, 174848/175531 -> D64) and serves files through
 the real IEEE-488 spec protocol (name keys are raw $A0-stripped name bytes).
+
+## IEEE-488 BASIC 4 disk law (S6 curation, milestone 74) [C]
+
+**Provenance:** traced empirically (Ace method) on the booted 8032
+(BASIC 4 kernal 901465-22) with the IEEE-488 virtual drive attached,
+milestone 74 — LOAD"PROG",8 and DIRECTORY end to end, the listing
+cross-checked byte-for-byte against a real PET DIRECTORY dump
+(retrocomputingforum.com, thread 3244). Law lives in pet/ieee488.py;
+pinned by `Test8032DiskCommands`/`TestDeviceTalker` in
+tests/test_ieee488.py.
+
+**Kernal protocol (6502 side):**
+- Channel open: ATN + LISTEN 8, SEC $F0, filename bytes with ATN
+  released, UNLISTEN — the UNLISTEN that terminates an actual LISTEN
+  with a fresh spec triggers the file lookup and queues the bytes.
+- Reads: ONE byte per ATN + TALK 8 + SEC $60 + UNTALK cycle. Transfer
+  terminates on EOI: the kernal tests PIA1 PA **bit 6** ($E810, active
+  low, ROM $F1E4 BIT $E810) while the last byte is still presented;
+  the device asserts EOI with the final byte of the queue.
+- The real read (ROM $F1C0): entry CRA $34 (NDAC out low) -> present
+  byte -> NRFD-low latch step ($F1DC, VIA PB bit1) -> EOI test ->
+  latch ~PIA2 ORA ($F1F1) -> accept CRA $3C ($F1F6).
+
+**Device laws the trace forced (all [C, milestone 74]):**
+- *Channel law:* the command sender at ROM $F0D7 (called from
+  $F2A6/$F1B9) emits bare UNLISTENs between reads; those must NOT
+  re-serve the file or reset the talk position — the channel holds.
+  Only an UNLISTEN terminating a LISTEN that carried a fresh spec
+  serves.
+- *ATN retract:* on ATN assert a presented byte is retracted (DAV
+  high, bus released) WITHOUT advancing the talk position; it is
+  re-presented on the next handshake. The talker pump suspends while
+  ATN is asserted.
+- *Armed accept:* the controller's NRFD-low latch step arms the
+  presented byte; only then does the CRA $3C NDAC release count as an
+  accept. An NDAC release WITHOUT the latch — $F0D7's CRA $3C write
+  with ATN released, sent between every read pair — is a command-phase
+  wiggle: the talker retracts DAV and holds the SAME byte. Without
+  this law the stream skews one byte per read pair and DIRECTORY
+  prints payload bytes as line numbers.
+- *$F0D7 writes CRA $3C with ATN released* — the "unarmed" release
+  that motivates the arming law above.
+
+**DIRECTORY "$" stream format (real PET DOS):** load address $01 $04;
+title line = forward link + line# 0 + RVS-on $12 + quote + 16-char
+padded disk name + quote + space + 2-char disk ID + space + 2-char
+DOS version + $00; one line per file = link + block count as line# +
+quoted name (padded) + type + $00; free line = link + free block
+count + "BLOCKS FREE." padded + $00; empty end link $00 $00.
+The kernal parses it as byte PAIRS (three pairs for the title, the
+third prints; two pairs per file line) reading one bus byte per
+TALK/UNTALK cycle, then payload chars to the $00 (parser
+basic-4-d000 $D875-$D917, pair loop $D8A5, print $CF83).
+

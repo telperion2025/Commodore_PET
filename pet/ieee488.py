@@ -18,6 +18,28 @@ microMonitor ROM (see docs/pet/design-spec.md, S6):
   LOW ("Device not present" otherwise), then waits NRFD HIGH before
   asserting DAV, and NDAC HIGH after DAV to complete each byte.
 
+Milestone 74 laws [C, empirical, traced on the BASIC 4 kernal of the
+booted 8032 — LOAD"PROG",8 and DIRECTORY end to end]:
+
+* EOI: the kernal terminates a LOAD by testing PIA1 PA bit 6
+  ($E810, ROM $F1E4 BIT $E810, active low) while the last byte is still
+  presented. The device asserts EOI with the final byte of the queue
+  and releases it on accept.
+* Channel law: UNLISTEN only (re)serves the file when it terminates an
+  actual LISTEN that carried a fresh spec (`listen_pending`). The
+  BASIC 4 kernal sends bare UNLISTENs between reads (the $F0D7 command
+  sender); those must NOT reset the talk position — the channel holds.
+* Talker arming: the controller's real read (ROM $F1C0, accept CRA $3C
+  at $F1F6) is preceded by an NRFD-low latch step ($F1DC). An NDAC
+  release WITHOUT that latch — the $F0D7 command-phase CRA $3C write —
+  is a wiggle, not an accept: the talker retracts DAV (byte held, NOT
+  consumed) or the stream skews one byte per read pair and DIRECTORY
+  prints payload bytes as line numbers.
+* ATN retract: on ATN assert a presented byte is retracted (DAV high,
+  bus released) WITHOUT advancing the talk position; it is
+  re-presented on the next handshake. The pump suspends while ATN is
+  asserted.
+
 The device below is synchronous: it reacts to controller register writes
 immediately and presents its line states on the next port read, using
 small poll counters so the controller's polling loops observe proper
@@ -113,6 +135,8 @@ class IEEE488Device:
         self.nrfd_low = 0     # poll counter: hold NRFD low (busy)
         self.ndac_low = 0     # poll counter: hold NDAC low (not accepted)
         self.dav_low = False  # talker: we assert DAV while data is valid
+        self.eoi_low = False  # talker: EOI asserted with the final byte [C, m74]
+        self.byte_armed = False  # talker: NRFD-low latch step seen [C, m74]
         self.data_pins = 0xFF  # inverted data we drive on PIA2 ORA pins
         # controller state observed from register writes
         self.ctl_orb = 0xFF   # PIA2 ORB (inverted controller data out)
@@ -122,6 +146,7 @@ class IEEE488Device:
         self.ctl_nrfd_out = True   # VIA PB bit1
         # protocol state
         self.listening = False
+        self.listen_pending = False  # LISTEN carrying a fresh spec [C, m74]
         self.talking = False
         self.atn_command = False    # last byte went under ATN
         self.name_buf = bytearray()
@@ -150,6 +175,11 @@ class IEEE488Device:
         if offset & 0x20 and (offset & 3) == 0:
             # PIA2 ORA pins: we drive the (inverted) byte while talking
             data = self.data_pins
+        if offset & 0x10 and (offset & 3) == 0:
+            # PIA1 ORA: EOI in = bit 6, active low, asserted with the
+            # final byte of the queue (kernal $F1E4 BIT $E810) [C, m74]
+            if self.eoi_low:
+                data &= ~0x40
         return data
 
     def io_write(self, offset, value):
@@ -193,6 +223,14 @@ class IEEE488Device:
         self.log.append("ATN+")
         self.nrfd_low = 250   # respond to ATN: busy while decoding
         self.ndac_low = 0
+        # ATN retract [C, m74]: a presented byte is retracted (DAV high,
+        # bus released) WITHOUT advancing the talk position; it is
+        # re-presented on the next handshake.
+        if self.dav_low:
+            self.dav_low = False
+            self.eoi_low = False
+            self.byte_armed = False
+            self.data_pins = 0xFF
         # a fresh ATN command sequence cancels previous roles
         self.listening = False
         self.talking = False
@@ -221,13 +259,23 @@ class IEEE488Device:
     def _decode_atn_byte(self, b):
         if b == UNLISTEN:
             self.listening = False
-            self.log.append("UNLISTEN")
-            self._serve_request()
+            if self.listen_pending:
+                # UNLISTEN terminating an actual LISTEN with a fresh
+                # spec: look the file up and queue it [C, m74]
+                self.listen_pending = False
+                self.log.append("UNLISTEN")
+                self._serve_request()
+            else:
+                # bare UNLISTEN between reads (the $F0D7 command
+                # sender): the channel holds, nothing is re-served
+                # and the talk position is NOT reset [C, m74]
+                self.log.append("UNLISTEN (no spec; channel holds)")
         elif b == UNTALK:
             self.talking = False
             self.log.append("UNTALK")
         elif (b & 0xE0) == LISTEN and (b & 0x1F) == 8:
             self.listening = True
+            self.listen_pending = True   # a fresh spec is coming [C, m74]
             self.name_buf = bytearray()
             self.log.append("LISTEN 8")
         elif (b & 0xE0) == TALK and (b & 0x1F) == 8:
@@ -249,13 +297,22 @@ class IEEE488Device:
     def _talk_pump(self):
         """Advance the talker handshake; called on CRA/PB writes and polls.
 
-        Controller read sequence (ROM $BF00): NDAC low + NRFD high ->
-        wait our DAV low -> NRFD low, latch ~ORA -> NDAC high ->
-        wait our DAV high.
+        Controller read sequence (ROM $F1C0, BASIC 4 kernal [C, m74]):
+        entry CRA $34 (NDAC out low) -> we present the byte (DAV low,
+        EOI low with the final byte) -> NRFD-low latch step $F1DC
+        (arms the byte) -> $F1E4 EOI test -> latch ~ORA ($F1F1) ->
+        accept CRA $3C ($F1F6). An NDAC release without the arm is
+        the $F0D7 command-phase wiggle: retract, do not consume.
+        The pump suspends while ATN is asserted (command phase).
         """
         if not self.talk_started:
             return
+        if self.ctl_atn:
+            return   # talker suspended under ATN [C, m74]
         while True:
+            if self.dav_low and not self.ctl_nrfd_out:
+                # the controller's NRFD-low latch step: the byte is armed
+                self.byte_armed = True
             byte = None
             if self.talk_queue is not None and self.talk_pos < len(self.talk_queue):
                 byte = self.talk_queue[self.talk_pos]
@@ -265,18 +322,31 @@ class IEEE488Device:
                     self.data_pins = 0xFF
                 return
             if self.dav_low:
-                # data is out; wait for controller NDAC release (bit3 set)
+                # data is out; only an ARMED NDAC release (bit3 set)
+                # counts as an accept [C, m74]
                 if self.ctl_cra & 0x08:
-                    self.dav_low = False
-                    self.data_pins = 0xFF
-                    self.talk_pos += 1
-                    self.tx_count += 1
-                    continue
+                    if self.byte_armed:
+                        self.dav_low = False
+                        self.eoi_low = False
+                        self.byte_armed = False
+                        self.data_pins = 0xFF
+                        self.talk_pos += 1
+                        self.tx_count += 1
+                        continue
+                    else:
+                        # unarmed release: command-phase wiggle.
+                        # Retract DAV, hold the SAME byte (not consumed)
+                        self.dav_low = False
+                        self.byte_armed = False
+                        return
                 return
             # controller ready? NRFD released (bit1 high) and NDAC asserted
             if self.ctl_nrfd_out and not (self.ctl_cra & 0x08):
                 self.data_pins = (~byte) & 0xFF
                 self.dav_low = True
+                self.byte_armed = False
+                # EOI with the final byte of the queue [C, m74]
+                self.eoi_low = (self.talk_pos + 1 == len(self.talk_queue))
                 continue
             return
 
@@ -292,3 +362,8 @@ class IEEE488Device:
             self.talk_queue = data
             self.log.append("FILE %r (%d bytes)" % (spec, len(data)))
         self.talk_pos = 0
+        self.talk_started = False   # a fresh spec restarts the talker [C, m74]
+        self.dav_low = False
+        self.eoi_low = False
+        self.byte_armed = False
+        self.data_pins = 0xFF
