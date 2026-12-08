@@ -328,3 +328,35 @@ load, which is a harmless no-op on the device.
   synthesizes the "$" stream (m74 format) from the container's
   directory + BAM free count; disk name/ID/DOS bytes come from the
   image header (D64 "2A", D80 "2C").
+
+## S7 controller law: idle loops, boot timing, loader signature (milestones 76-85) [C]
+
+**Provenance:** traced empirically 2026-12-08 by booting each rung on its
+real ROMs through the headless controller (ui/controller.py) and
+sampling the CPU PC every 10 steps.
+
+**Idle-loop windows (the monitor's IDLE_LOOPS, milestone 80):**
+- 2001 (BASIC 1): editor key-scan loop $E297-$E29D (~76% of samples
+  at READY); jiffy IRQ handler $E6F9-$E712.
+- 3032 (BASIC 2): editor loop $E29D-$E2A1; jiffy handler
+  $E698-$E6BA.
+- 4032 (BASIC 4): editor loop $E0BF-$E0C3.
+- 8032 (BASIC 4, 80-col): editor loop $E0BF-$E0C3; jiffy handler
+  $E4D7-$E4FC. 8096/SuperPET share the 8032 layout.
+- Interrupt cadence on the 2001 at READY: the frame ledger alternates
+  1/25 IRQ-active steps per 2000-step frame (period-2 jiffy loop).
+
+**Real boot timing (milestone 84):** READY. is reached in ~108k steps
+(2001), ~392k (3032), ~574k (4032), ~622k (8032/8096) — 0.19-0.92 s in
+pure Python. The 20M-step fixed runs in the older boot tests overshoot
+the actual boot by an order of magnitude.
+
+**Tape loader-entry signature (milestone 79):** BASIC 1 prints
+"PRESS PLAY ON TAPE #1" and waits on the cassette sense line BEFORE
+printing "SEARCHING FOR" — the searching message only appears once the
+sense line is asserted (the auto-play law attaches the tape at the
+PRESS PLAY prompt).
+
+**READY-prompt law:** the editor leaves the cursor line empty, so a
+FRESH READY. is the last non-empty screen line; a bare substring test
+fires on the stale boot prompt.
