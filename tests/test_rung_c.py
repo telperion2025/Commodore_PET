@@ -156,5 +156,76 @@ class Test8032FullGates(unittest.TestCase):
         self.assertIn('10 PRINT"HELLO"', self.text_after_run)
 
 
+class Test8032DeviceNotPresent(unittest.TestCase):
+    """Milestone 57: BASIC 4 disk commands fail gracefully when no
+    IEEE-488 device is attached [C, empirical].
+
+    On a fresh-boot 8032 with an idle IEEE bus (every control line
+    released HIGH per the bus-terminator law, milestone 39/32 fix),
+    the BASIC 4 kernal times out on the device handshake and prints
+    ?DEVICE NOT PRESENT ERROR, then returns to READY. — the machine
+    never hangs and stays fully usable afterwards.  Commands pinned:
+    LOAD"$",8 / DIRECTORY / DSAVE"PROG" (device 8) and LOAD"X",9
+    (device 9).  Each resolves within ~16M cycles of the RETURN.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        from pet.rom_loader import load_pet8032_roms
+        from pet.bus_40xx import Bus40xx
+        from pet.machine import Machine
+        res = load_pet8032_roms(ROMS)
+        if res is None:
+            raise unittest.SkipTest("8032 ROMs not present")
+        img, char = res
+        cls.bus = Bus40xx(img, char, screen_bytes=2048, ram_size=32768)
+        cls.m = Machine(cls.bus)
+        cls.m.run(20_000_000)
+        cls.outcomes = {}
+        for name, line in [("load8", 'LOAD"$",8'),
+                           ("directory", "DIRECTORY"),
+                           ("dsave", 'DSAVE"PROG"'),
+                           ("load9", 'LOAD"X",9')]:
+            cls.m.type_text(line + "\r", hold=60000, gap=8000)
+            for _ in range(4):                # <= 16M cycles to resolve
+                cls.m.run(4_000_000)
+                if "ERROR" in cls.m.screen_text():
+                    break
+            cls.outcomes[name] = cls.m.screen_text()
+        # the machine stays usable after the errors
+        cls.m.type_text("PRINT 6*7\r", hold=60000, gap=8000)
+        cls.m.run(1_500_000)
+        cls.final_text = cls.m.screen_text()
+
+    def _resolved(self, key, line):
+        scr = self.outcomes[key]
+        self.assertIn(line, scr, f"{line} was not echoed")
+        self.assertIn("?DEVICE NOT PRESENT ERROR", scr)
+        self.assertIn("READY.", scr)
+
+    def test_load_device8(self):
+        """LOAD"$",8: SEARCHING FOR $ then the error, back at READY."""
+        self._resolved("load8", 'LOAD"$",8')
+        self.assertIn("SEARCHING FOR $", self.outcomes["load8"])
+
+    def test_directory(self):
+        """DIRECTORY (the BASIC 4 disk directory command)."""
+        self._resolved("directory", "DIRECTORY")
+
+    def test_dsave(self):
+        """DSAVE (the BASIC 4 disk save command)."""
+        self._resolved("dsave", 'DSAVE"PROG"')
+
+    def test_load_device9(self):
+        """Any absent device number times out the same way (device 9)."""
+        self._resolved("load9", 'LOAD"X",9')
+        self.assertIn("SEARCHING FOR X", self.outcomes["load9"])
+
+    def test_machine_usable_after_errors(self):
+        """BASIC still evaluates after the failed disk commands."""
+        self.assertIn(" 42", self.final_text)
+        self.assertIn("READY.", self.final_text)
+
+
 if __name__ == "__main__":
     unittest.main()
