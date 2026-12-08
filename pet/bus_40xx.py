@@ -29,6 +29,27 @@ class Bus40xx(Bus2001):
         self.crtc.select(value)
         self.crtc_addr = self.crtc.addr
 
+
+    def _io_region_read(self, addr):
+        """The $E800-$EFFF I/O region: PIA/VIA via _io_read, CRTC
+        register read masked in at $E880+ odd offsets (bit7 + bit0)."""
+        off = addr - 0xE800
+        data = self._io_read(addr)
+        if off & 0x80 and off & 0x01:
+            data &= self.crtc.read()
+        return data
+
+    def _io_region_write(self, addr, value):
+        """$E800-$EFFF: CRTC address/data register at bit7 (odd = data,
+        even = address select), PIA/VIA via _io_write."""
+        off = addr - 0xE800
+        if off & 0x80:
+            if off & 0x01:
+                self.crtc.write(value)
+            else:
+                self._crtc_addr_set(value)
+        self._io_write(addr, value)
+
     def read(self, addr):
         addr &= 0xFFFF
         if addr < self.ram_size:
@@ -37,12 +58,7 @@ class Bus40xx(Bus2001):
             return self.screen[addr - 0x8000]
         if 0x9000 <= addr <= 0xFFFF:
             if 0xE800 <= addr <= 0xEFFF:
-                # CRTC register read at bit7
-                off = addr - 0xE800
-                data = self._io_read(addr)
-                if off & 0x80 and off & 0x01:
-                    data &= self.crtc.read()
-                return data
+                return self._io_region_read(addr)
             return self.rom[addr - 0x9000]
         return 0xFF
 
@@ -56,13 +72,6 @@ class Bus40xx(Bus2001):
             self.screen[addr - 0x8000] = value
             return
         if 0xE800 <= addr <= 0xEFFF:
-            off = addr - 0xE800
-            if off & 0x80:
-                if off & 0x01:
-                    self.crtc.write(value)
-                else:
-                    self._crtc_addr_set(value)
-                # also route to IO for PIA/VIA if lower bits
-            self._io_write(addr, value)
+            self._io_region_write(addr, value)
             return
         # ROM writes ignored

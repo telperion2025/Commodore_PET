@@ -45,9 +45,10 @@ class Bus8096(Bus40xx):
             # screen peek-through (addr >= 0x8000 guaranteed by the outer test)
             if (self.ctrl & 0x20) and (addr - 0x8000) < len(self.screen):
                 return self.screen[addr - 0x8000]
-            # I/O peek-through
+            # I/O peek-through: the SAME decode as the unbanked path
+            # (PIA/VIA AND the CRTC registers — milestone 89)
             if (self.ctrl & 0x40) and 0xE800 <= addr <= 0xEFFF:
-                return self._io_read(addr)
+                return self._io_region_read(addr)
             return self.expansion[self._exp_index(addr)]
         return super().read(addr)
 
@@ -63,9 +64,9 @@ class Bus8096(Bus40xx):
             if (self.ctrl & 0x20) and (addr - 0x8000) < len(self.screen):
                 self.screen[addr - 0x8000] = value
                 return
-            # I/O peek-through: I/O always writable
+            # I/O peek-through: I/O always writable (same decode)
             if (self.ctrl & 0x40) and 0xE800 <= addr <= 0xEFFF:
-                self._io_write(addr, value)
+                self._io_region_write(addr, value)
                 return
             # write-protection of the expansion RAM windows
             if addr >= 0xC000:

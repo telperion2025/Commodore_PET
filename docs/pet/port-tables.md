@@ -388,3 +388,30 @@ the filled pattern).  Screen peek-through: the banner '*' ($2A) reads
 back through the $8000 window and 'A' written through it lands on the
 real screen.  Block sums mod 65536: 16384*$AA -> 32768,
 16384*$55 -> 16384, 16128*$66 -> 6656, 16128*$33 -> 36096.
+
+## 8096 peek-through law: screen and I/O under banking (milestone 89) [C]
+
+**Provenance:** pinned bus-level and exercised empirically 2026-12-08 on
+the booted 8096 (Test8096PeekThrough in tests/test_8096.py +
+Test8096PeekFromBasic in tests/test_8096_peek.py, the m88
+RAM-resident-manager discipline).
+
+**Screen peek (bit 5):** covers $8000-$87FF only — the 8096 screen is
+2K, so $8800-$8FFF stays expansion RAM even with the bit set (Fachat's
+8x96 table says "$8000-$8FFF"; the 2K screen is the real boundary).
+Reads and writes through the peek hit the real, visible screen.
+
+**I/O peek (bit 6):** reaches the SAME $E800-$EFFF decode as the
+unbanked path — PIA1/PIA2/VIA AND the CRTC address/data registers
+($E880 = address select, $E881 = register data; R14/R15 read back).
+Milestone 89 found the peek path bypassing the CRTC decode (it called
+_io_read/_io_write directly); the decode is now shared
+(Bus40xx._io_region_read/_io_region_write), so banked software can
+drive the display through the window.
+
+**Write-protect law:** peek regions are NOT write-protected — bits 0/1
+protect the expansion RAM beneath, not the devices peeked through
+(ctrl $A1/$C2: writes through the peek land, ordinary window writes
+are blocked).  The $FFF0 register write always wins, even with block 3
+mapped at the $C000 window where $FFF0 sits; reads of $FFF0 always
+see the expansion RAM beneath, never the register.
