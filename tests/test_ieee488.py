@@ -489,6 +489,160 @@ class TestContainerWriteAndDirectory(unittest.TestCase):
         self.assertIn(bytes([0x03, 0x08]) + b"BLOCKS FREE.", stream)  # 2051
 
 
+class TestFileNameResolution(unittest.TestCase):
+    """Milestone 68: the CBM DOS file-name resolution law, against a
+    real-format D64 image [C, empirical].  Wire facts traced on the
+    booted 8032: the kernal UPPERCASES typed names before sending
+    (LOAD"prog" puts the spec b'PROG' on the bus), passes wildcard
+    bytes through verbatim (the DRIVE matches them), and sends the
+    Waterloo monitor's 'disk/N. <name>' prefix form as a literal
+    name -- so the drive resolves: exact, then case-insensitive,
+    then '*'/'?' patterns, first match in disk order."""
+
+    @classmethod
+    def setUpClass(cls):
+        from pet.d64 import D64, blank_d64
+        img = blank_d64(b"TESTDISK", b"RW")
+        d = D64(img)
+        img = d.write_file(b"PROG", b"\x01\x04\x99\x22HI\x22\x00\x00\x00")
+        img = D64(img).write_file(b"SECOND", b"\x01\x04\x99\x32\x22\x00\x00\x00")
+        img = D64(img).write_file(b"Test3", b"\x01\x04\x99\x22THREE\x22\x00\x00\x00")
+        cls.drv = VirtualDrive()
+        cls.drv.container = D64(img)
+        cls.drv._refresh_from_container()
+
+    def test_exact_and_secondary_address_forms(self):
+        drv = self.drv
+        self.assertEqual(drv.lookup(b"PROG"), b"\x01\x04\x99\x22HI\x22\x00\x00\x00")
+        self.assertEqual(drv.lookup(b"PROG,PRG"), drv.lookup(b"PROG"))
+        self.assertEqual(drv.lookup(b"PROG,P"), drv.lookup(b"PROG"))
+        self.assertEqual(drv.lookup(b"1:\xffPROG,PRG"), drv.lookup(b"PROG"))
+
+    def test_case_insensitive_disk_names(self):
+        # the kernal uppercases typed names, so a MIXED-CASE disk name
+        # is only findable by the drive's case-insensitive law
+        self.assertIsNotNone(self.drv.lookup(b"TEST3"))
+        self.assertEqual(self.drv.lookup(b"TEST3"),
+                         b"\x01\x04\x99\x22THREE\x22\x00\x00\x00")
+        self.assertIsNone(self.drv.lookup(b"MISSING"))
+
+    def test_wildcard_patterns(self):
+        drv = self.drv
+        # '?' one character, first match in disk order
+        self.assertEqual(drv.lookup(b"PR?G"), drv.lookup(b"PROG"))
+        self.assertEqual(drv.lookup(b"S?COND"), drv.lookup(b"SECOND"))
+        # '*' matches any tail; bare '*' = the first file on the disk
+        self.assertEqual(drv.lookup(b"SE*"), drv.lookup(b"SECOND"))
+        self.assertEqual(drv.lookup(b"*"), drv.lookup(b"PROG"))
+        self.assertEqual(drv.lookup(b"T*"), drv.lookup(b"Test3"))
+        self.assertIsNone(drv.lookup(b"NOSUCH*"))
+
+    def test_monitor_prefix(self):
+        # the Waterloo microMonitor's 'disk/N. <name>' form (arriving
+        # uppercased from a PET kernal)
+        self.assertEqual(self.drv.lookup(b"disk/1. PROG"),
+                         self.drv.lookup(b"PROG"))
+        self.assertEqual(self.drv.lookup(b"DISK/1. PROG"),
+                         self.drv.lookup(b"PROG"))
+
+
+class Test8032NameResolution(unittest.TestCase):
+    """Milestone 68 acceptance: the name-resolution law end to end
+    through the real BASIC 4 kernal on the booted 8032, against a
+    real-format D64 — lowercase typed names (the kernal uppercases
+    them on the bus), wildcards ('?' and the classic bare '*'), and
+    a mixed-case disk name [C, empirical, full-cycle]."""
+
+    PROG = bytes([0x01, 0x04,             # load address $0401
+                 0x0B, 0x04, 0x0A, 0x00,  # line 10
+                 0x99, 0x22, 0x48, 0x49, 0x22, 0x00,  # PRINT"HI"
+                 0x00, 0x00])
+    SECOND = bytes([0x01, 0x04,
+                    0x08, 0x04, 0x0A, 0x00,
+                    0x99, 0x32, 0x00,           # PRINT"2" (0x32 = "2")
+                    0x00, 0x00])
+    TEST3 = bytes([0x01, 0x04,
+                   0x0E, 0x04, 0x0A, 0x00,
+                   0x99, 0x22, 0x54, 0x48, 0x52, 0x45, 0x45, 0x22, 0x00,
+                   0x00, 0x00])
+
+    @classmethod
+    def setUpClass(cls):
+        from pet.rom_loader import load_pet8032_roms
+        from pet.bus_40xx import Bus40xx
+        from pet.machine import Machine
+        from pet.d64 import D64, blank_d64
+        res = load_pet8032_roms(ROMS)
+        if res is None:
+            raise unittest.SkipTest("8032 ROMs not present")
+        rom_img, char = res
+        d = D64(blank_d64(b"TESTDISK", b"RW"))
+        disk_img = d.write_file(b"PROG", cls.PROG)
+        disk_img = D64(disk_img).write_file(b"SECOND", cls.SECOND)
+        disk_img = D64(disk_img).write_file(b"Test3", cls.TEST3)
+        drv = VirtualDrive()
+        drv.container = D64(disk_img)
+        drv._refresh_from_container()
+        cls.dev = IEEE488Device(drv)
+        cls.bus = Bus40xx(rom_img, char, screen_bytes=2048, ram_size=32768)
+        cls.bus.ieee = cls.dev
+        cls.m = Machine(cls.bus)
+        cls.m.run(20_000_000)
+
+        def do(cmd, cycles=14_000_000):
+            cls.m.type_text(cmd + "\r", hold=60000, gap=8000)
+            cls.m.run(cycles)
+            return cls.m.screen_text()
+
+        cls.lower_text = do('LOAD"prog",8')     # typed lowercase
+        cls.m.type_text("RUN\r", hold=60000, gap=8000)
+        cls.m.run(3_000_000)
+        cls.lower_run = cls.m.screen_text()
+        do("NEW\r", 1_000_000)
+        cls.wild_text = do('LOAD"PR?G",8')
+        cls.m.type_text("RUN\r", hold=60000, gap=8000)
+        cls.m.run(3_000_000)
+        cls.wild_run = cls.m.screen_text()
+        do("NEW\r", 1_000_000)
+        cls.star_text = do('LOAD"*",8')
+        cls.m.type_text("RUN\r", hold=60000, gap=8000)
+        cls.m.run(3_000_000)
+        cls.star_run = cls.m.screen_text()
+        do("NEW\r", 1_000_000)
+        cls.mixed_text = do('LOAD"TEST3",8')
+        cls.m.type_text("RUN\r", hold=60000, gap=8000)
+        cls.m.run(3_000_000)
+        cls.mixed_run = cls.m.screen_text()
+
+    def test_lowercase_typed_name_loads(self):
+        """LOAD"prog" (typed lowercase) — the kernal uppercases the
+        spec on the bus and the file loads."""
+        self.assertIn("SEARCHING FOR PROG", self.lower_text)
+        self.assertIn("LOADING", self.lower_text)
+        self.assertIn("READY.", self.lower_text)
+        self.assertIn("HI", self.lower_run)
+
+    def test_question_mark_wildcard(self):
+        """LOAD"PR?G" — the '?' pattern resolves to PROG."""
+        self.assertIn("SEARCHING FOR PR?G", self.wild_text)
+        self.assertIn("LOADING", self.wild_text)
+        self.assertIn("HI", self.wild_run)
+
+    def test_star_loads_first_file(self):
+        """LOAD"*" — the classic load-the-first-file: PROG."""
+        self.assertIn("SEARCHING FOR *", self.star_text)
+        self.assertIn("LOADING", self.star_text)
+        self.assertIn("HI", self.star_run)
+
+    def test_mixed_case_disk_name(self):
+        """LOAD"TEST3" finds the mixed-case disk name Test3 (the
+        drive-side case-insensitive law; the kernal always sends
+        uppercase)."""
+        self.assertIn("SEARCHING FOR TEST3", self.mixed_text)
+        self.assertIn("LOADING", self.mixed_text)
+        self.assertIn("THREE", self.mixed_run)
+
+
 class Test8032DiskSave(unittest.TestCase):
     """Milestone 75 acceptance: DSAVE to disk from BASIC 4 on the
     booted 8032 with a blank D64 mounted — the full write round trip

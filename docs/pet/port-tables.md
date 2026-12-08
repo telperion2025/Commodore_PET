@@ -259,6 +259,29 @@ third prints; two pairs per file line) reading one bus byte per
 TALK/UNTALK cycle, then payload chars to the $00 (parser
 basic-4-d000 $D875-$D917, pair loop $D8A5, print $CF83).
 
+## IEEE-488 file-name resolution law (milestone 68) [C]
+
+**Provenance:** traced empirically (Ace method) on the booted 8032 with a
+real D64 mounted (mixed-case, wildcard and suffixed names on the bus);
+law lives in pet/ieee488.py (`_clean_spec_name`, `parse_spec`,
+`_resolve_name`); pinned by `TestFileNameResolution`/
+`Test8032NameResolution` in tests/test_ieee488.py.
+
+- **Kernal side:** typed names are UPPERCASED before they reach the bus
+  (LOAD"prog" sends `PROG`; the drive never sees mixed case).
+  Wildcards pass through verbatim: `PR?G` arrives as `PR?G`, `*` as
+  `*` — matching is the drive's job, not the kernal's.
+  `LOAD"PROG",8,1` opens the SAME channel 0 (SEC $F0) as `,8` — the
+  PET kernal ignores the secondary address on load, so no channel-1
+  read support is needed. A SEC $E0 close follows a successful load.
+  DSAVE syntax is `DSAVE"NAME"` (a `,8` is a syntax error). Monitor
+  form `disk/1. <name>` arrives as a literal name.
+- **Drive side:** clean the spec (strip N:/drive prefix, $FF/$00/$A0
+  padding, `,TYPE` suffix — `,PRG` or single-letter `,P` — and the
+  monitor `disk/N.` prefix), then resolve: exact key match →
+  case-insensitive match → wildcard pattern (`*`→`.*`, `?`→`.`,
+  IGNORECASE, pattern truncated to 16 chars, fullmatch). First match
+  in dict order = disk order, so `*` loads the first file on the disk.
 
 ## D64/D80 write path + format corrections (milestone 75) [C/S]
 

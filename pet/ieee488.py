@@ -47,6 +47,7 @@ NRFD busy/ready transitions per byte.
 """
 
 import os
+import re
 
 LISTEN = 0x20
 TALK = 0x40
@@ -142,23 +143,66 @@ class VirtualDrive:
     # ---- spec parsing / write path [C, milestone 75] ------------------
 
     @staticmethod
-    def parse_spec(spec):
-        """Parse an IEEE file spec like '1:\\xffsetup,PRG' -> b'setup'.
+    def _clean_spec_name(name):
+        """One NUL-separated spec chunk -> the bare name or None
+        [C, milestone 68].  Strips the 'N:' drive prefix, the
+        $FF/$00 padding bytes, the ',TYPE' secondary-address suffix
+        (',PRG', ',P', ',S', ...), and the Waterloo microMonitor's
+        'disk/N. <name>' prefix (the kernal uppercases typed names
+        before sending them, so the prefix arrives as 'DISK/1.')."""
+        s = name
+        # strip a drive prefix like '1:' or '0:'
+        if b":" in s:
+            s = s.split(b":", 1)[1]
+        # strip padding bytes
+        s = s.strip(b"\xff\x00 ")
+        # strip a ',TYPE' suffix
+        if b"," in s:
+            s = s.split(b",", 1)[0]
+        s = s.strip(b"\x00\xff ")
+        # the monitor's 'disk/N. ' prefix [C, milestone 68]
+        m = re.match(rb"disk/[0-9]+\.\s*", s, re.IGNORECASE)
+        if m:
+            s = s[m.end():]
+        return s or None
+
+    @classmethod
+    def parse_spec(cls, spec):
+        """Parse an IEEE file spec like '1:<pad>setup,PRG' -> b'setup'.
         The BASIC 4 kernal sends DSAVE names with a drive prefix
         ('0:PROG'); LOAD names bare; both resolve to the raw name key."""
         for name in spec.split(b"\x00"):
-            s = name
-            # strip a drive prefix like '1:' or '0:'
-            if b":" in s:
-                s = s.split(b":", 1)[1]
-            # strip padding bytes
-            s = s.strip(b"\xff\x00 ")
-            # strip a ',TYPE' suffix
-            if b"," in s:
-                s = s.split(b",", 1)[0]
-            s = s.strip(b"\x00\xff ")
+            s = cls._clean_spec_name(name)
             if s:
                 return s
+        return None
+
+    def _resolve_name(self, s):
+        """CBM DOS file-name resolution [C, milestone 68, empirical --
+        the kernal passes wildcard bytes through verbatim and the
+        DRIVE does the matching; typed names arrive UPPERCASED by the
+        kernal (traced: LOAD"prog" sends the spec b'PROG'), so disk
+        names in mixed case are found case-insensitively]:
+        exact key first, then case-insensitive, then the wildcard
+        pattern law -- '*' matches any tail, '?' one character,
+        case-insensitive, first match in disk order (a bare '*' is
+        the classic load-the-first-file)."""
+        if s in self.files:
+            return s
+        low = s.lower()
+        for k in self.files:
+            if k.lower() == low:
+                return k
+        if 0x2A in s or 0x3F in s:
+            pat = s[:16]        # CBM filenames are 16 chars
+            body = "".join(
+                ".*" if c == 0x2A else "." if c == 0x3F
+                else re.escape(chr(c))
+                for c in pat)
+            rx = re.compile(body + r"\Z", re.IGNORECASE)
+            for k in self.files:
+                if rx.match(k.decode("latin-1")):
+                    return k
         return None
 
     def store(self, spec, data):
@@ -191,22 +235,17 @@ class VirtualDrive:
                            c.disk_id(), c.dos_version())
 
     def lookup(self, spec):
-        """Parse an IEEE file spec like '1:\\xffsetup,PRG' -> 'setup'.
+        """Parse an IEEE file spec like '1:\\xffsetup,PRG' -> the file
+        bytes, via the CBM DOS name-resolution law (exact,
+        case-insensitive, then '*'/'?' wildcards) [C, milestone 68].
         A '$' spec on a container-mounted drive serves the synthesized
         DOS directory stream [C, milestone 75]."""
         for name in spec.split(b"\x00"):
-            s = name
-            # strip a drive prefix like '1:' or '0:'
-            if b":" in s:
-                s = s.split(b":", 1)[1]
-            # strip padding bytes
-            s = s.strip(b"\xff\x00 ")
-            # strip a ',TYPE' suffix
-            if b"," in s:
-                s = s.split(b",", 1)[0]
-            s = s.strip(b"\x00\xff ")
-            if s in self.files:
-                return self.files[s]
+            s = self._clean_spec_name(name)
+            if s:
+                k = self._resolve_name(s)
+                if k is not None:
+                    return self.files[k]
         if self.container is not None and b"$" in spec:
             return self._dos_directory_stream()
         return None
