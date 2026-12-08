@@ -360,3 +360,31 @@ PRESS PLAY prompt).
 **READY-prompt law:** the editor leaves the cursor line empty, so a
 FRESH READY. is the last non-empty screen line; a bare substring test
 fires on the stale boot prompt.
+
+## 8096 banking law: the RAM-resident bank manager (milestone 88) [C]
+
+**Provenance:** exercised empirically 2026-12-08 on the booted 8096 by
+POKEing/PEEKing $FFF0 from BASIC and by running a RAM-resident machine-
+code bank manager SYSed from a BASIC program (tests/asm_m68.py +
+tests/test_8096_banking.py).
+
+**Crash law:** writing bit 7 from BASIC direct mode latches the
+register and kills the machine — every $C000+ fetch (BASIC 4
+interpreter, kernal) then reads expansion RAM, execution collapses
+into zeros/BRK and the screen freezes (typing produces nothing; where
+the PC parks is timing-dependent).  PEEK(65520) returns 170 ($AA), the
+ROM byte beneath the register — the write-only law seen from BASIC.
+
+**Manager law:** the ROM-resident interpreter can never hold the bank
+register; bank managers must be RAM-resident below $8000 (called via
+SYS) and must SEI first — a jiffy IRQ serviced while $C000+ is banked
+crashes the machine the same way (CLI only after ctrl=0).
+
+**Exercise numbers [C]:** four 16K blocks filled and checksummed
+>32K of expansion data; the two $C000-window blocks cover 63 pages
+each ($C000-$FEFF) because the $FFF0 register lives in the $FF00 page.
+Write-protect: POKEs under ctrl $81/$82 do not stick (readback keeps
+the filled pattern).  Screen peek-through: the banner '*' ($2A) reads
+back through the $8000 window and 'A' written through it lands on the
+real screen.  Block sums mod 65536: 16384*$AA -> 32768,
+16384*$55 -> 16384, 16128*$66 -> 6656, 16128*$33 -> 36096.
