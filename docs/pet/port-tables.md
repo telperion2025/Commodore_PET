@@ -435,3 +435,33 @@ RAM-test blob at $6000 and runs it through the real bus).
   (BusSuperpet.reset(), called by MachineSuperpet).
 - **6809 hand-assembly lesson:** TFR postbyte register codes are
   D=0, X=1, Y=2, U=3, S=4, PC=5, A=$8, B=$9 — TFR B,A = $1F $98.
+
+## 6809 cycle-count law (milestone 96) [S/C]
+
+**Provenance:** the XRoar-derived MC6809 opcode table (MC6809data
+package, telperion2025/Dragon32, GPL, consulted not vendored), rendered
+as tests/6809_cycles.json; every dispatched opcode of pet6809/core.py
+(269) is pinned against it, 85 counts corrected.
+
+- **Direct mode is not cheap:** byte ALU/loads direct are 4 cycles and
+  extended 5 (the core had 3/4); 16-bit loads are direct 5 / extended 6
+  (LDY/LDS 6/7); 16-bit stores extended 6 (STY/STS 7).
+- **Indexed:** SUBD/CMPX/ADDD indexed are 6 (the core had 7); the
+  prefixed CMPU/CMPS/CMPD/CMPY family is +1 over the unprefixed CMPX
+  everywhere. Postbyte cycle adjustments (,R+ / 8-bit / 16-bit /
+  indirect offsets) remain [TBD, Tier-2].
+- **Control transfers:** JMP extended is 3 (the core overcounted 4);
+  TST/CLR extended 7; TFR 7, EXG 8 (datasheet says 6 for both — the
+  measured/XRoar counts win, documented discrepancy [S]).
+- **Interrupts:** SWI 19, SWI2/SWI3 20, CWAI 21 — full stack-push
+  accounting (the core had 7/8/4, datasheet-naive).
+- **Prefix cycle:** the oracle excludes the $10/$11 prefix fetch, which
+  step() adds separately: stored table cycles equal the CSV values and
+  executed cycles equal CSV+1 for prefixed opcodes.
+- **LBRN ($1020):** dispatched but absent from the oracle table —
+  documented exemption.
+- **Hand-assembly lessons (the functional-gate build):** LBxx take
+  RELATIVE offsets, not absolute targets; CMP/CMPD destroy the carry
+  of a prior operation (check carry before comparing values); BRN
+  falls through — a BRN-skips-poison pattern must be built from a
+  taken LBRA, not from a branch the CPU never takes.
