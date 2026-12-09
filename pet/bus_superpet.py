@@ -99,6 +99,14 @@ class BusSuperpet:
         # optional 4K ROM socket at $9xxx (not part of the Waterloo set)
         self.rom9 = None
 
+    def reset(self):
+        """[S: Fachat's SuperPET page] /RES clears the write-only
+        SuperPET registers: bank select, the $9xxx ROM/RAM select and
+        the system latch all power up 0."""
+        self.bank = 0
+        self.select9 = 0
+        self.syslatch = 0
+
     # ---------------------------------------------------------------- state
     @property
     def screen(self):
@@ -172,6 +180,8 @@ class BusSuperpet:
         if addr < 0xA000:
             if self.select9:
                 return   # ROM socket: not writable
+            if self.syslatch & 0x02:
+                return   # system latch D1: dynamic-RAM write-protect
             self.ram64[(self.bank << 12) | (addr - 0x9000)] = value
             return
         if 0xE800 <= addr <= 0xEFFF:
@@ -213,6 +223,8 @@ class MachineSuperpet:
 
     def __init__(self, bus):
         self.bus = bus
+        if hasattr(bus, "reset"):
+            bus.reset()
         self.cpu = CPU6809(bus)
         self.cpu.reset()
         self.steps = 0

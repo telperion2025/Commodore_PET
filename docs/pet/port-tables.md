@@ -415,3 +415,23 @@ protect the expansion RAM beneath, not the devices peeked through
 are blocked).  The $FFF0 register write always wins, even with block 3
 mapped at the $C000 window where $FFF0 sits; reads of $FFF0 always
 see the expansion RAM beneath, never the register.
+
+## SuperPET $9xxx banked RAM law (milestone 95) [S/C]
+
+**Provenance:** the write-only register laws per André Fachat's
+SuperPET page (schematics-derived); exercised on the real 6809 core
+ROM-independently (tests/test_superpet_banking.py pokes its own 6809
+RAM-test blob at $6000 and runs it through the real bus).
+
+- **$9000-$9FFF:** 16 x 4K bank window into 64K dynamic RAM; the bank
+  register at $EFFC-$EFFD (write-only, bits 0-3, reads $FF) selects
+  the bank; banks fully isolated (16-pattern fill/verify on the core).
+- **$EFFE-$EFFF bit 0:** 1 = optional 4K ROM socket at $9xxx (with no
+  socket fitted: reads $FF, writes ignored), 0 = dynamic RAM.
+- **System latch $EFF8-$EFFB bit D1:** dynamic-RAM write-protect —
+  writes to $9xxx are dropped, reads unaffected (enforced as of m95;
+  previously documented but not enforced).
+- **/RES:** clears bank select, the $9xxx select and the system latch
+  (BusSuperpet.reset(), called by MachineSuperpet).
+- **6809 hand-assembly lesson:** TFR postbyte register codes are
+  D=0, X=1, Y=2, U=3, S=4, PC=5, A=$8, B=$9 — TFR B,A = $1F $98.
