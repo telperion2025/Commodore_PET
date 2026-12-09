@@ -759,37 +759,40 @@ class CPU6809:
         for base, reg in ((0x86, "a"), (0xC6, "b")):
             hv, hm = self._mk_ld(reg, 1)
             add(base + 0x00, hv, "imm", 1, 2)
-            add(base + 0x10, hm, "dir", 1, 3)
+            add(base + 0x10, hm, "dir", 1, 4)
             add(base + 0x20, hm, "idx", 1, 4)
-            add(base + 0x30, hm, "ext", 1, 4)
+            add(base + 0x30, hm, "ext", 1, 5)
         # LDD: CC/DC/EC/FC
         hv, hm = self._mk_ld("d", 2)
         add(0xCC, hv, "imm", 2, 3)
-        add(0xDC, hm, "dir", 2, 4)
+        add(0xDC, hm, "dir", 2, 5)
         add(0xEC, hm, "idx", 2, 5)
-        add(0xFC, hm, "ext", 2, 5)
+        add(0xFC, hm, "ext", 2, 6)
         # LDX: 8E/9E/AE/BE   LDU: CE/DE/EE/FE
         for base, reg in ((0x8E, "x"), (0xCE, "u")):
             hv, hm = self._mk_ld(reg, 2)
             add(base + 0x00, hv, "imm", 2, 3)
-            add(base + 0x10, hm, "dir", 2, 4)
+            add(base + 0x10, hm, "dir", 2, 5)
             add(base + 0x20, hm, "idx", 2, 5)
-            add(base + 0x30, hm, "ext", 2, 5)
+            add(base + 0x30, hm, "ext", 2, 6)
         # LDY (10): 108E/109E/10AE/10BE   LDS (10): 10CE/10DE/10EE/10FE
         for base, reg in ((0x108E, "y"), (0x10CE, "s")):
             hv, hm = self._mk_ld(reg, 2)
             add(base + 0x00, hv, "imm", 2, 4)
-            add(base + 0x10, hm, "dir", 2, 5)
+            add(base + 0x10, hm, "dir", 2, 6)
             add(base + 0x20, hm, "idx", 2, 6)
-            add(base + 0x30, hm, "ext", 2, 6)
+            add(base + 0x30, hm, "ext", 2, 7)
         # STA: 97/A7/B7  STB: D7/E7/F7  STD: DD/ED/FD
         # STX: 9F/AF/BF  STU: DF/EF/FF  STY: 109F/10AF/10BF  STS: 10DF/10EF/10FF
         for base, reg, w in ((0x97, "a", 1), (0xD7, "b", 1), (0xDD, "d", 2),
                              (0x9F, "x", 2), (0xDF, "u", 2),
                              (0x109F, "y", 2), (0x10DF, "s", 2)):
-            add(base + 0x00, self._mk_st(reg, w), "dir", w, 4 if w == 1 else 5)
-            add(base + 0x10, self._mk_st(reg, w), "idx", w, 4 if w == 1 else 5)
-            add(base + 0x20, self._mk_st(reg, w), "ext", w, 4 if w == 1 else 5)
+            stcyc = {0x97: (4, 4, 5), 0xD7: (4, 4, 5), 0xDD: (5, 5, 6),
+                     0x9F: (5, 5, 6), 0xDF: (5, 5, 6),
+                     0x109F: (6, 6, 7), 0x10DF: (6, 6, 7)}[base]
+            add(base + 0x00, self._mk_st(reg, w), "dir", w, stcyc[0])
+            add(base + 0x10, self._mk_st(reg, w), "idx", w, stcyc[1])
+            add(base + 0x20, self._mk_st(reg, w), "ext", w, stcyc[2])
 
         # ---- byte ALU ops ----
         # op low nibbles: SUB=0 CMP=1 SBC=2 AND=4 BIT=5 EOR=8 ADC=9 OR=A ADD=B
@@ -815,14 +818,14 @@ class CPU6809:
                     def hm(ea, fn=fn, reg=reg):
                         setattr(self, reg, fn(getattr(self, reg), self.bus.read(ea)))
                 add(col + low, hv, "imm", 1, 2)
-                add(col + 0x10 + low, hm, "dir", 1, 3)
+                add(col + 0x10 + low, hm, "dir", 1, 4)
                 add(col + 0x20 + low, hm, "idx", 1, 4)
-                add(col + 0x30 + low, hm, "ext", 1, 4)
+                add(col + 0x30 + low, hm, "ext", 1, 5)
 
         # ---- 16-bit arithmetic ----
         # SUBD: 83/93/A3/B3   ADDD: C3/D3/E3/F3
-        for base, fn, cyc in ((0x83, self._sub16, (4, 6, 7, 7)),
-                              (0xC3, self._add16, (4, 6, 7, 7))):
+        for base, fn, cyc in ((0x83, self._sub16, (4, 6, 6, 7)),
+                              (0xC3, self._add16, (4, 6, 6, 7))):
             add(base, lambda v, fn=fn: setattr(self, "d", fn(self.d, v)), "imm", 2, cyc[0])
 
             def hm(ea, fn=fn):
@@ -831,13 +834,14 @@ class CPU6809:
             add(base + 0x20, hm, "idx", 2, cyc[2])
             add(base + 0x30, hm, "ext", 2, cyc[3])
         # CMPX: 8C/9C/AC/BC  CMPD(10 83)  CMPY(10 8C)  CMPU(11 83)  CMPS(11 8C)
-        for base, reg in ((0x8C, "x"), (0x1083, "d"), (0x108C, "y"),
-                          (0x1183, "u"), (0x118C, "s")):
+        for base, reg, cc in ((0x8C, "x", (4, 6, 6, 7)), (0x1083, "d", (5, 7, 7, 8)),
+                              (0x108C, "y", (5, 7, 7, 8)),
+                              (0x1183, "u", (5, 7, 7, 8)), (0x118C, "s", (5, 7, 7, 8))):
             hv, hmem = self._mk_cmp16(reg)
-            add(base, hv, "imm", 2, 4)
-            add(base + 0x10, hmem, "dir", 2, 6)
-            add(base + 0x20, hmem, "idx", 2, 7)
-            add(base + 0x30, hmem, "ext", 2, 7)
+            add(base, hv, "imm", 2, cc[0])
+            add(base + 0x10, hmem, "dir", 2, cc[1])
+            add(base + 0x20, hmem, "idx", 2, cc[2])
+            add(base + 0x30, hmem, "ext", 2, cc[3])
 
         # ---- memory read-modify-write (dir 00-0F / idx 60-6F / ext 70-7F) ----
         memops = {0x0: self._neg, 0x3: self._com, 0x4: self._lsr, 0x6: self._ror,
@@ -847,10 +851,12 @@ class CPU6809:
             add(low, self._mk_memrw(fn), "dir", 1, 6)
             add(0x60 | low, self._mk_memrw(fn), "idx", 1, 6)
             add(0x70 | low, self._mk_memrw(fn), "ext", 1, 7)
-        for base, am in ((0x00, "dir"), (0x60, "idx"), (0x70, "ext")):
-            add(base | 0x0D, self._mk_tst(), am, 1, 6)
-            add(base | 0x0E, self._mk_jmp(), am, 1, 3)
-            add(base | 0x0F, self._mk_clr(), am, 1, 6)
+        for base, am, (ct, cj, cc) in ((0x00, "dir", (6, 3, 6)),
+                                       (0x60, "idx", (6, 3, 6)),
+                                       (0x70, "ext", (7, 3, 7))):
+            add(base | 0x0D, self._mk_tst(), am, 1, ct)
+            add(base | 0x0E, self._mk_jmp(), am, 1, cj)
+            add(base | 0x0F, self._mk_clr(), am, 1, cc)
 
         # ---- accumulator inherent (40-5F) ----
         for name, base in (("a", 0x40), ("b", 0x50)):
@@ -892,7 +898,7 @@ class CPU6809:
         add(0xBD, self._mk_jsr(), "ext", 1, 8)
         add(0x0E, self._mk_jmp(), "dir", 1, 3)
         add(0x6E, self._mk_jmp(), "idx", 1, 3)
-        add(0x7E, self._mk_jmp(), "ext", 1, 4)
+        add(0x7E, self._mk_jmp(), "ext", 1, 3)
 
         # ---- inherent ----
         add(0x12, lambda: None)                                  # NOP
@@ -901,15 +907,15 @@ class CPU6809:
         add(0x1A, lambda v: setattr(self, "cc", self.cc | v), "imm", 1, 3)   # ORCC
         add(0x1C, lambda v: setattr(self, "cc", self.cc & v), "imm", 1, 3)   # ANDCC
         add(0x1D, self._sex)                                     # SEX
-        add(0x1E, lambda: self._exg_tfr(self._fetch(), False), "inh", 1, 6)
-        add(0x1F, lambda: self._exg_tfr(self._fetch(), True), "inh", 1, 6)
+        add(0x1E, lambda: self._exg_tfr(self._fetch(), False), "inh", 1, 8)
+        add(0x1F, lambda: self._exg_tfr(self._fetch(), True), "inh", 1, 7)
         add(0x39, self._rts, "inh", 1, 5)
         add(0x3A, lambda: setattr(self, "x", (self.x + self.b) & 0xFFFF), "inh", 1, 3)
         add(0x3B, self._rti, "inh", 1, 6)
-        add(0x3C, self._cwai, "imm", 1, 4)
+        add(0x3C, self._cwai, "imm", 1, 21)
         add(0x3D, self._mul, "inh", 1, 11)
-        add(0x3F, lambda: self._interrupt(0xFFFA), "inh", 1, 7)          # SWI
-        add(0x103F, lambda: self._interrupt(0xFFF4), "inh", 1, 8)        # SWI2
-        add(0x113F, lambda: self._interrupt(0xFFF2), "inh", 1, 8)        # SWI3
+        add(0x3F, lambda: self._interrupt(0xFFFA), "inh", 1, 19)         # SWI
+        add(0x103F, lambda: self._interrupt(0xFFF4), "inh", 1, 20)       # SWI2
+        add(0x113F, lambda: self._interrupt(0xFFF2), "inh", 1, 20)       # SWI3
 
         return t

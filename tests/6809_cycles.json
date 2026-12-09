@@ -1,0 +1,1616 @@
+{
+ "0000": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "NEG",
+  "mode": "DIRECT"
+ },
+ "0003": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "COM",
+  "mode": "DIRECT"
+ },
+ "0004": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "LSR",
+  "mode": "DIRECT"
+ },
+ "0006": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "ROR",
+  "mode": "DIRECT"
+ },
+ "0007": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "ASR",
+  "mode": "DIRECT"
+ },
+ "0008": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "LSL/ASL",
+  "mode": "DIRECT"
+ },
+ "0009": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "ROL",
+  "mode": "DIRECT"
+ },
+ "000A": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "DEC",
+  "mode": "DIRECT"
+ },
+ "000C": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "INC",
+  "mode": "DIRECT"
+ },
+ "000D": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "TST",
+  "mode": "DIRECT"
+ },
+ "000E": {
+  "bytes": 2,
+  "cycles": 3,
+  "mnemonic": "JMP",
+  "mode": "DIRECT"
+ },
+ "000F": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "CLR",
+  "mode": "DIRECT"
+ },
+ "0012": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "NOP",
+  "mode": "INHERENT"
+ },
+ "0013": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "SYNC",
+  "mode": "INHERENT"
+ },
+ "0016": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "LBRA",
+  "mode": "RELATIVE"
+ },
+ "0017": {
+  "bytes": 3,
+  "cycles": 9,
+  "mnemonic": "LBSR",
+  "mode": "RELATIVE"
+ },
+ "0019": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "DAA",
+  "mode": "INHERENT"
+ },
+ "001A": {
+  "bytes": 2,
+  "cycles": 3,
+  "mnemonic": "ORCC",
+  "mode": "IMMEDIATE"
+ },
+ "001C": {
+  "bytes": 2,
+  "cycles": 3,
+  "mnemonic": "ANDCC",
+  "mode": "IMMEDIATE"
+ },
+ "001D": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "SEX",
+  "mode": "INHERENT"
+ },
+ "001E": {
+  "bytes": 2,
+  "cycles": 8,
+  "mnemonic": "EXG",
+  "mode": "IMMEDIATE"
+ },
+ "001F": {
+  "bytes": 2,
+  "cycles": 7,
+  "mnemonic": "TFR",
+  "mode": "IMMEDIATE"
+ },
+ "0020": {
+  "bytes": 2,
+  "cycles": 3,
+  "mnemonic": "BRA",
+  "mode": "RELATIVE"
+ },
+ "0021": {
+  "bytes": 2,
+  "cycles": 3,
+  "mnemonic": "BRN",
+  "mode": "RELATIVE"
+ },
+ "0022": {
+  "bytes": 2,
+  "cycles": 3,
+  "mnemonic": "BHI",
+  "mode": "RELATIVE"
+ },
+ "0023": {
+  "bytes": 2,
+  "cycles": 3,
+  "mnemonic": "BLS",
+  "mode": "RELATIVE"
+ },
+ "0024": {
+  "bytes": 2,
+  "cycles": 3,
+  "mnemonic": "BHS/BCC",
+  "mode": "RELATIVE"
+ },
+ "0025": {
+  "bytes": 2,
+  "cycles": 3,
+  "mnemonic": "BLO/BCS",
+  "mode": "RELATIVE"
+ },
+ "0026": {
+  "bytes": 2,
+  "cycles": 3,
+  "mnemonic": "BNE",
+  "mode": "RELATIVE"
+ },
+ "0027": {
+  "bytes": 2,
+  "cycles": 3,
+  "mnemonic": "BEQ",
+  "mode": "RELATIVE"
+ },
+ "0028": {
+  "bytes": 2,
+  "cycles": 3,
+  "mnemonic": "BVC",
+  "mode": "RELATIVE"
+ },
+ "0029": {
+  "bytes": 2,
+  "cycles": 3,
+  "mnemonic": "BVS",
+  "mode": "RELATIVE"
+ },
+ "002A": {
+  "bytes": 2,
+  "cycles": 3,
+  "mnemonic": "BPL",
+  "mode": "RELATIVE"
+ },
+ "002B": {
+  "bytes": 2,
+  "cycles": 3,
+  "mnemonic": "BMI",
+  "mode": "RELATIVE"
+ },
+ "002C": {
+  "bytes": 2,
+  "cycles": 3,
+  "mnemonic": "BGE",
+  "mode": "RELATIVE"
+ },
+ "002D": {
+  "bytes": 2,
+  "cycles": 3,
+  "mnemonic": "BLT",
+  "mode": "RELATIVE"
+ },
+ "002E": {
+  "bytes": 2,
+  "cycles": 3,
+  "mnemonic": "BGT",
+  "mode": "RELATIVE"
+ },
+ "002F": {
+  "bytes": 2,
+  "cycles": 3,
+  "mnemonic": "BLE",
+  "mode": "RELATIVE"
+ },
+ "0030": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "LEAX",
+  "mode": "INDEXED"
+ },
+ "0031": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "LEAY",
+  "mode": "INDEXED"
+ },
+ "0032": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "LEAS",
+  "mode": "INDEXED"
+ },
+ "0033": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "LEAU",
+  "mode": "INDEXED"
+ },
+ "0034": {
+  "bytes": 2,
+  "cycles": 5,
+  "mnemonic": "PSHS",
+  "mode": "IMMEDIATE"
+ },
+ "0035": {
+  "bytes": 2,
+  "cycles": 5,
+  "mnemonic": "PULS",
+  "mode": "IMMEDIATE"
+ },
+ "0036": {
+  "bytes": 2,
+  "cycles": 5,
+  "mnemonic": "PSHU",
+  "mode": "IMMEDIATE"
+ },
+ "0037": {
+  "bytes": 2,
+  "cycles": 5,
+  "mnemonic": "PULU",
+  "mode": "IMMEDIATE"
+ },
+ "0039": {
+  "bytes": 1,
+  "cycles": 5,
+  "mnemonic": "RTS",
+  "mode": "INHERENT"
+ },
+ "003A": {
+  "bytes": 1,
+  "cycles": 3,
+  "mnemonic": "ABX",
+  "mode": "INHERENT"
+ },
+ "003B": {
+  "bytes": 1,
+  "cycles": 6,
+  "mnemonic": "RTI",
+  "mode": "INHERENT"
+ },
+ "003C": {
+  "bytes": 2,
+  "cycles": 21,
+  "mnemonic": "CWAI",
+  "mode": "IMMEDIATE"
+ },
+ "003D": {
+  "bytes": 1,
+  "cycles": 11,
+  "mnemonic": "MUL",
+  "mode": "INHERENT"
+ },
+ "003E": {
+  "bytes": 1,
+  "cycles": -1,
+  "mnemonic": "RESET",
+  "mode": "INHERENT"
+ },
+ "003F": {
+  "bytes": 1,
+  "cycles": 19,
+  "mnemonic": "SWI",
+  "mode": "INHERENT"
+ },
+ "0040": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "NEGA",
+  "mode": "INHERENT"
+ },
+ "0043": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "COMA",
+  "mode": "INHERENT"
+ },
+ "0044": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "LSRA",
+  "mode": "INHERENT"
+ },
+ "0046": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "RORA",
+  "mode": "INHERENT"
+ },
+ "0047": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "ASRA",
+  "mode": "INHERENT"
+ },
+ "0048": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "LSLA/ASLA",
+  "mode": "INHERENT"
+ },
+ "0049": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "ROLA",
+  "mode": "INHERENT"
+ },
+ "004A": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "DECA",
+  "mode": "INHERENT"
+ },
+ "004C": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "INCA",
+  "mode": "INHERENT"
+ },
+ "004D": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "TSTA",
+  "mode": "INHERENT"
+ },
+ "004F": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "CLRA",
+  "mode": "INHERENT"
+ },
+ "0050": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "NEGB",
+  "mode": "INHERENT"
+ },
+ "0053": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "COMB",
+  "mode": "INHERENT"
+ },
+ "0054": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "LSRB",
+  "mode": "INHERENT"
+ },
+ "0056": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "RORB",
+  "mode": "INHERENT"
+ },
+ "0057": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "ASRB",
+  "mode": "INHERENT"
+ },
+ "0058": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "LSLB/ASLB",
+  "mode": "INHERENT"
+ },
+ "0059": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "ROLB",
+  "mode": "INHERENT"
+ },
+ "005A": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "DECB",
+  "mode": "INHERENT"
+ },
+ "005C": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "INCB",
+  "mode": "INHERENT"
+ },
+ "005D": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "TSTB",
+  "mode": "INHERENT"
+ },
+ "005F": {
+  "bytes": 1,
+  "cycles": 2,
+  "mnemonic": "CLRB",
+  "mode": "INHERENT"
+ },
+ "0060": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "NEG",
+  "mode": "INDEXED"
+ },
+ "0063": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "COM",
+  "mode": "INDEXED"
+ },
+ "0064": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "LSR",
+  "mode": "INDEXED"
+ },
+ "0066": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "ROR",
+  "mode": "INDEXED"
+ },
+ "0067": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "ASR",
+  "mode": "INDEXED"
+ },
+ "0068": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "LSL/ASL",
+  "mode": "INDEXED"
+ },
+ "0069": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "ROL",
+  "mode": "INDEXED"
+ },
+ "006A": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "DEC",
+  "mode": "INDEXED"
+ },
+ "006C": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "INC",
+  "mode": "INDEXED"
+ },
+ "006D": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "TST",
+  "mode": "INDEXED"
+ },
+ "006E": {
+  "bytes": 2,
+  "cycles": 3,
+  "mnemonic": "JMP",
+  "mode": "INDEXED"
+ },
+ "006F": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "CLR",
+  "mode": "INDEXED"
+ },
+ "0070": {
+  "bytes": 3,
+  "cycles": 7,
+  "mnemonic": "NEG",
+  "mode": "EXTENDED"
+ },
+ "0073": {
+  "bytes": 3,
+  "cycles": 7,
+  "mnemonic": "COM",
+  "mode": "EXTENDED"
+ },
+ "0074": {
+  "bytes": 3,
+  "cycles": 7,
+  "mnemonic": "LSR",
+  "mode": "EXTENDED"
+ },
+ "0076": {
+  "bytes": 3,
+  "cycles": 7,
+  "mnemonic": "ROR",
+  "mode": "EXTENDED"
+ },
+ "0077": {
+  "bytes": 3,
+  "cycles": 7,
+  "mnemonic": "ASR",
+  "mode": "EXTENDED"
+ },
+ "0078": {
+  "bytes": 3,
+  "cycles": 7,
+  "mnemonic": "LSL/ASL",
+  "mode": "EXTENDED"
+ },
+ "0079": {
+  "bytes": 3,
+  "cycles": 7,
+  "mnemonic": "ROL",
+  "mode": "EXTENDED"
+ },
+ "007A": {
+  "bytes": 3,
+  "cycles": 7,
+  "mnemonic": "DEC",
+  "mode": "EXTENDED"
+ },
+ "007C": {
+  "bytes": 3,
+  "cycles": 7,
+  "mnemonic": "INC",
+  "mode": "EXTENDED"
+ },
+ "007D": {
+  "bytes": 3,
+  "cycles": 7,
+  "mnemonic": "TST",
+  "mode": "EXTENDED"
+ },
+ "007E": {
+  "bytes": 3,
+  "cycles": 3,
+  "mnemonic": "JMP",
+  "mode": "EXTENDED"
+ },
+ "007F": {
+  "bytes": 3,
+  "cycles": 7,
+  "mnemonic": "CLR",
+  "mode": "EXTENDED"
+ },
+ "0080": {
+  "bytes": 2,
+  "cycles": 2,
+  "mnemonic": "SUBA",
+  "mode": "IMMEDIATE"
+ },
+ "0081": {
+  "bytes": 2,
+  "cycles": 2,
+  "mnemonic": "CMPA",
+  "mode": "IMMEDIATE"
+ },
+ "0082": {
+  "bytes": 2,
+  "cycles": 2,
+  "mnemonic": "SBCA",
+  "mode": "IMMEDIATE"
+ },
+ "0083": {
+  "bytes": 3,
+  "cycles": 4,
+  "mnemonic": "SUBD",
+  "mode": "IMMEDIATE"
+ },
+ "0084": {
+  "bytes": 2,
+  "cycles": 2,
+  "mnemonic": "ANDA",
+  "mode": "IMMEDIATE"
+ },
+ "0085": {
+  "bytes": 2,
+  "cycles": 2,
+  "mnemonic": "BITA",
+  "mode": "IMMEDIATE"
+ },
+ "0086": {
+  "bytes": 2,
+  "cycles": 2,
+  "mnemonic": "LDA",
+  "mode": "IMMEDIATE"
+ },
+ "0088": {
+  "bytes": 2,
+  "cycles": 2,
+  "mnemonic": "EORA",
+  "mode": "IMMEDIATE"
+ },
+ "0089": {
+  "bytes": 2,
+  "cycles": 2,
+  "mnemonic": "ADCA",
+  "mode": "IMMEDIATE"
+ },
+ "008A": {
+  "bytes": 2,
+  "cycles": 2,
+  "mnemonic": "ORA",
+  "mode": "IMMEDIATE"
+ },
+ "008B": {
+  "bytes": 2,
+  "cycles": 2,
+  "mnemonic": "ADDA",
+  "mode": "IMMEDIATE"
+ },
+ "008C": {
+  "bytes": 3,
+  "cycles": 4,
+  "mnemonic": "CMPX",
+  "mode": "IMMEDIATE"
+ },
+ "008D": {
+  "bytes": 2,
+  "cycles": 7,
+  "mnemonic": "BSR",
+  "mode": "RELATIVE"
+ },
+ "008E": {
+  "bytes": 3,
+  "cycles": 3,
+  "mnemonic": "LDX",
+  "mode": "IMMEDIATE"
+ },
+ "0090": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "SUBA",
+  "mode": "DIRECT"
+ },
+ "0091": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "CMPA",
+  "mode": "DIRECT"
+ },
+ "0092": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "SBCA",
+  "mode": "DIRECT"
+ },
+ "0093": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "SUBD",
+  "mode": "DIRECT"
+ },
+ "0094": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "ANDA",
+  "mode": "DIRECT"
+ },
+ "0095": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "BITA",
+  "mode": "DIRECT"
+ },
+ "0096": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "LDA",
+  "mode": "DIRECT"
+ },
+ "0097": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "STA",
+  "mode": "DIRECT"
+ },
+ "0098": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "EORA",
+  "mode": "DIRECT"
+ },
+ "0099": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "ADCA",
+  "mode": "DIRECT"
+ },
+ "009A": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "ORA",
+  "mode": "DIRECT"
+ },
+ "009B": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "ADDA",
+  "mode": "DIRECT"
+ },
+ "009C": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "CMPX",
+  "mode": "DIRECT"
+ },
+ "009D": {
+  "bytes": 2,
+  "cycles": 7,
+  "mnemonic": "JSR",
+  "mode": "DIRECT"
+ },
+ "009E": {
+  "bytes": 2,
+  "cycles": 5,
+  "mnemonic": "LDX",
+  "mode": "DIRECT"
+ },
+ "009F": {
+  "bytes": 2,
+  "cycles": 5,
+  "mnemonic": "STX",
+  "mode": "DIRECT"
+ },
+ "00A0": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "SUBA",
+  "mode": "INDEXED"
+ },
+ "00A1": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "CMPA",
+  "mode": "INDEXED"
+ },
+ "00A2": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "SBCA",
+  "mode": "INDEXED"
+ },
+ "00A3": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "SUBD",
+  "mode": "INDEXED"
+ },
+ "00A4": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "ANDA",
+  "mode": "INDEXED"
+ },
+ "00A5": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "BITA",
+  "mode": "INDEXED"
+ },
+ "00A6": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "LDA",
+  "mode": "INDEXED"
+ },
+ "00A7": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "STA",
+  "mode": "INDEXED"
+ },
+ "00A8": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "EORA",
+  "mode": "INDEXED"
+ },
+ "00A9": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "ADCA",
+  "mode": "INDEXED"
+ },
+ "00AA": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "ORA",
+  "mode": "INDEXED"
+ },
+ "00AB": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "ADDA",
+  "mode": "INDEXED"
+ },
+ "00AC": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "CMPX",
+  "mode": "INDEXED"
+ },
+ "00AD": {
+  "bytes": 2,
+  "cycles": 7,
+  "mnemonic": "JSR",
+  "mode": "INDEXED"
+ },
+ "00AE": {
+  "bytes": 2,
+  "cycles": 5,
+  "mnemonic": "LDX",
+  "mode": "INDEXED"
+ },
+ "00AF": {
+  "bytes": 2,
+  "cycles": 5,
+  "mnemonic": "STX",
+  "mode": "INDEXED"
+ },
+ "00B0": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "SUBA",
+  "mode": "EXTENDED"
+ },
+ "00B1": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "CMPA",
+  "mode": "EXTENDED"
+ },
+ "00B2": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "SBCA",
+  "mode": "EXTENDED"
+ },
+ "00B3": {
+  "bytes": 3,
+  "cycles": 7,
+  "mnemonic": "SUBD",
+  "mode": "EXTENDED"
+ },
+ "00B4": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "ANDA",
+  "mode": "EXTENDED"
+ },
+ "00B5": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "BITA",
+  "mode": "EXTENDED"
+ },
+ "00B6": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "LDA",
+  "mode": "EXTENDED"
+ },
+ "00B7": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "STA",
+  "mode": "EXTENDED"
+ },
+ "00B8": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "EORA",
+  "mode": "EXTENDED"
+ },
+ "00B9": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "ADCA",
+  "mode": "EXTENDED"
+ },
+ "00BA": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "ORA",
+  "mode": "EXTENDED"
+ },
+ "00BB": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "ADDA",
+  "mode": "EXTENDED"
+ },
+ "00BC": {
+  "bytes": 3,
+  "cycles": 7,
+  "mnemonic": "CMPX",
+  "mode": "EXTENDED"
+ },
+ "00BD": {
+  "bytes": 3,
+  "cycles": 8,
+  "mnemonic": "JSR",
+  "mode": "EXTENDED"
+ },
+ "00BE": {
+  "bytes": 3,
+  "cycles": 6,
+  "mnemonic": "LDX",
+  "mode": "EXTENDED"
+ },
+ "00BF": {
+  "bytes": 3,
+  "cycles": 6,
+  "mnemonic": "STX",
+  "mode": "EXTENDED"
+ },
+ "00C0": {
+  "bytes": 2,
+  "cycles": 2,
+  "mnemonic": "SUBB",
+  "mode": "IMMEDIATE"
+ },
+ "00C1": {
+  "bytes": 2,
+  "cycles": 2,
+  "mnemonic": "CMPB",
+  "mode": "IMMEDIATE"
+ },
+ "00C2": {
+  "bytes": 2,
+  "cycles": 2,
+  "mnemonic": "SBCB",
+  "mode": "IMMEDIATE"
+ },
+ "00C3": {
+  "bytes": 3,
+  "cycles": 4,
+  "mnemonic": "ADDD",
+  "mode": "IMMEDIATE"
+ },
+ "00C4": {
+  "bytes": 2,
+  "cycles": 2,
+  "mnemonic": "ANDB",
+  "mode": "IMMEDIATE"
+ },
+ "00C5": {
+  "bytes": 2,
+  "cycles": 2,
+  "mnemonic": "BITB",
+  "mode": "IMMEDIATE"
+ },
+ "00C6": {
+  "bytes": 2,
+  "cycles": 2,
+  "mnemonic": "LDB",
+  "mode": "IMMEDIATE"
+ },
+ "00C8": {
+  "bytes": 2,
+  "cycles": 2,
+  "mnemonic": "EORB",
+  "mode": "IMMEDIATE"
+ },
+ "00C9": {
+  "bytes": 2,
+  "cycles": 2,
+  "mnemonic": "ADCB",
+  "mode": "IMMEDIATE"
+ },
+ "00CA": {
+  "bytes": 2,
+  "cycles": 2,
+  "mnemonic": "ORB",
+  "mode": "IMMEDIATE"
+ },
+ "00CB": {
+  "bytes": 2,
+  "cycles": 2,
+  "mnemonic": "ADDB",
+  "mode": "IMMEDIATE"
+ },
+ "00CC": {
+  "bytes": 3,
+  "cycles": 3,
+  "mnemonic": "LDD",
+  "mode": "IMMEDIATE"
+ },
+ "00CE": {
+  "bytes": 3,
+  "cycles": 3,
+  "mnemonic": "LDU",
+  "mode": "IMMEDIATE"
+ },
+ "00D0": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "SUBB",
+  "mode": "DIRECT"
+ },
+ "00D1": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "CMPB",
+  "mode": "DIRECT"
+ },
+ "00D2": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "SBCB",
+  "mode": "DIRECT"
+ },
+ "00D3": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "ADDD",
+  "mode": "DIRECT"
+ },
+ "00D4": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "ANDB",
+  "mode": "DIRECT"
+ },
+ "00D5": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "BITB",
+  "mode": "DIRECT"
+ },
+ "00D6": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "LDB",
+  "mode": "DIRECT"
+ },
+ "00D7": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "STB",
+  "mode": "DIRECT"
+ },
+ "00D8": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "EORB",
+  "mode": "DIRECT"
+ },
+ "00D9": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "ADCB",
+  "mode": "DIRECT"
+ },
+ "00DA": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "ORB",
+  "mode": "DIRECT"
+ },
+ "00DB": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "ADDB",
+  "mode": "DIRECT"
+ },
+ "00DC": {
+  "bytes": 2,
+  "cycles": 5,
+  "mnemonic": "LDD",
+  "mode": "DIRECT"
+ },
+ "00DD": {
+  "bytes": 2,
+  "cycles": 5,
+  "mnemonic": "STD",
+  "mode": "DIRECT"
+ },
+ "00DE": {
+  "bytes": 2,
+  "cycles": 5,
+  "mnemonic": "LDU",
+  "mode": "DIRECT"
+ },
+ "00DF": {
+  "bytes": 2,
+  "cycles": 5,
+  "mnemonic": "STU",
+  "mode": "DIRECT"
+ },
+ "00E0": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "SUBB",
+  "mode": "INDEXED"
+ },
+ "00E1": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "CMPB",
+  "mode": "INDEXED"
+ },
+ "00E2": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "SBCB",
+  "mode": "INDEXED"
+ },
+ "00E3": {
+  "bytes": 2,
+  "cycles": 6,
+  "mnemonic": "ADDD",
+  "mode": "INDEXED"
+ },
+ "00E4": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "ANDB",
+  "mode": "INDEXED"
+ },
+ "00E5": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "BITB",
+  "mode": "INDEXED"
+ },
+ "00E6": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "LDB",
+  "mode": "INDEXED"
+ },
+ "00E7": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "STB",
+  "mode": "INDEXED"
+ },
+ "00E8": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "EORB",
+  "mode": "INDEXED"
+ },
+ "00E9": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "ADCB",
+  "mode": "INDEXED"
+ },
+ "00EA": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "ORB",
+  "mode": "INDEXED"
+ },
+ "00EB": {
+  "bytes": 2,
+  "cycles": 4,
+  "mnemonic": "ADDB",
+  "mode": "INDEXED"
+ },
+ "00EC": {
+  "bytes": 2,
+  "cycles": 5,
+  "mnemonic": "LDD",
+  "mode": "INDEXED"
+ },
+ "00ED": {
+  "bytes": 2,
+  "cycles": 5,
+  "mnemonic": "STD",
+  "mode": "INDEXED"
+ },
+ "00EE": {
+  "bytes": 2,
+  "cycles": 5,
+  "mnemonic": "LDU",
+  "mode": "INDEXED"
+ },
+ "00EF": {
+  "bytes": 2,
+  "cycles": 5,
+  "mnemonic": "STU",
+  "mode": "INDEXED"
+ },
+ "00F0": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "SUBB",
+  "mode": "EXTENDED"
+ },
+ "00F1": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "CMPB",
+  "mode": "EXTENDED"
+ },
+ "00F2": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "SBCB",
+  "mode": "EXTENDED"
+ },
+ "00F3": {
+  "bytes": 3,
+  "cycles": 7,
+  "mnemonic": "ADDD",
+  "mode": "EXTENDED"
+ },
+ "00F4": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "ANDB",
+  "mode": "EXTENDED"
+ },
+ "00F5": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "BITB",
+  "mode": "EXTENDED"
+ },
+ "00F6": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "LDB",
+  "mode": "EXTENDED"
+ },
+ "00F7": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "STB",
+  "mode": "EXTENDED"
+ },
+ "00F8": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "EORB",
+  "mode": "EXTENDED"
+ },
+ "00F9": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "ADCB",
+  "mode": "EXTENDED"
+ },
+ "00FA": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "ORB",
+  "mode": "EXTENDED"
+ },
+ "00FB": {
+  "bytes": 3,
+  "cycles": 5,
+  "mnemonic": "ADDB",
+  "mode": "EXTENDED"
+ },
+ "00FC": {
+  "bytes": 3,
+  "cycles": 6,
+  "mnemonic": "LDD",
+  "mode": "EXTENDED"
+ },
+ "00FD": {
+  "bytes": 3,
+  "cycles": 6,
+  "mnemonic": "STD",
+  "mode": "EXTENDED"
+ },
+ "00FE": {
+  "bytes": 3,
+  "cycles": 6,
+  "mnemonic": "LDU",
+  "mode": "EXTENDED"
+ },
+ "00FF": {
+  "bytes": 3,
+  "cycles": 6,
+  "mnemonic": "STU",
+  "mode": "EXTENDED"
+ },
+ "1021": {
+  "bytes": 4,
+  "cycles": 5,
+  "mnemonic": "LBRN",
+  "mode": "RELATIVE"
+ },
+ "1022": {
+  "bytes": 4,
+  "cycles": 5,
+  "mnemonic": "LBHI",
+  "mode": "RELATIVE"
+ },
+ "1023": {
+  "bytes": 4,
+  "cycles": 5,
+  "mnemonic": "LBLS",
+  "mode": "RELATIVE"
+ },
+ "1024": {
+  "bytes": 4,
+  "cycles": 5,
+  "mnemonic": "LBHS/LBCC",
+  "mode": "RELATIVE"
+ },
+ "1025": {
+  "bytes": 4,
+  "cycles": 5,
+  "mnemonic": "LBLO/LBCS",
+  "mode": "RELATIVE"
+ },
+ "1026": {
+  "bytes": 4,
+  "cycles": 5,
+  "mnemonic": "LBNE",
+  "mode": "RELATIVE"
+ },
+ "1027": {
+  "bytes": 4,
+  "cycles": 5,
+  "mnemonic": "LBEQ",
+  "mode": "RELATIVE"
+ },
+ "1028": {
+  "bytes": 4,
+  "cycles": 5,
+  "mnemonic": "LBVC",
+  "mode": "RELATIVE"
+ },
+ "1029": {
+  "bytes": 4,
+  "cycles": 5,
+  "mnemonic": "LBVS",
+  "mode": "RELATIVE"
+ },
+ "102A": {
+  "bytes": 4,
+  "cycles": 5,
+  "mnemonic": "LBPL",
+  "mode": "RELATIVE"
+ },
+ "102B": {
+  "bytes": 4,
+  "cycles": 5,
+  "mnemonic": "LBMI",
+  "mode": "RELATIVE"
+ },
+ "102C": {
+  "bytes": 4,
+  "cycles": 5,
+  "mnemonic": "LBGE",
+  "mode": "RELATIVE"
+ },
+ "102D": {
+  "bytes": 4,
+  "cycles": 5,
+  "mnemonic": "LBLT",
+  "mode": "RELATIVE"
+ },
+ "102E": {
+  "bytes": 4,
+  "cycles": 5,
+  "mnemonic": "LBGT",
+  "mode": "RELATIVE"
+ },
+ "102F": {
+  "bytes": 4,
+  "cycles": 5,
+  "mnemonic": "LBLE",
+  "mode": "RELATIVE"
+ },
+ "103F": {
+  "bytes": 2,
+  "cycles": 20,
+  "mnemonic": "SWI2",
+  "mode": "INHERENT"
+ },
+ "1083": {
+  "bytes": 4,
+  "cycles": 5,
+  "mnemonic": "CMPD",
+  "mode": "IMMEDIATE"
+ },
+ "108C": {
+  "bytes": 4,
+  "cycles": 5,
+  "mnemonic": "CMPY",
+  "mode": "IMMEDIATE"
+ },
+ "108E": {
+  "bytes": 4,
+  "cycles": 4,
+  "mnemonic": "LDY",
+  "mode": "IMMEDIATE"
+ },
+ "1093": {
+  "bytes": 3,
+  "cycles": 7,
+  "mnemonic": "CMPD",
+  "mode": "DIRECT"
+ },
+ "109C": {
+  "bytes": 3,
+  "cycles": 7,
+  "mnemonic": "CMPY",
+  "mode": "DIRECT"
+ },
+ "109E": {
+  "bytes": 3,
+  "cycles": 6,
+  "mnemonic": "LDY",
+  "mode": "DIRECT"
+ },
+ "109F": {
+  "bytes": 3,
+  "cycles": 6,
+  "mnemonic": "STY",
+  "mode": "DIRECT"
+ },
+ "10A3": {
+  "bytes": 3,
+  "cycles": 7,
+  "mnemonic": "CMPD",
+  "mode": "INDEXED"
+ },
+ "10AC": {
+  "bytes": 3,
+  "cycles": 7,
+  "mnemonic": "CMPY",
+  "mode": "INDEXED"
+ },
+ "10AE": {
+  "bytes": 3,
+  "cycles": 6,
+  "mnemonic": "LDY",
+  "mode": "INDEXED"
+ },
+ "10AF": {
+  "bytes": 3,
+  "cycles": 6,
+  "mnemonic": "STY",
+  "mode": "INDEXED"
+ },
+ "10B3": {
+  "bytes": 4,
+  "cycles": 8,
+  "mnemonic": "CMPD",
+  "mode": "EXTENDED"
+ },
+ "10BC": {
+  "bytes": 4,
+  "cycles": 8,
+  "mnemonic": "CMPY",
+  "mode": "EXTENDED"
+ },
+ "10BE": {
+  "bytes": 4,
+  "cycles": 7,
+  "mnemonic": "LDY",
+  "mode": "EXTENDED"
+ },
+ "10BF": {
+  "bytes": 4,
+  "cycles": 7,
+  "mnemonic": "STY",
+  "mode": "EXTENDED"
+ },
+ "10CE": {
+  "bytes": 4,
+  "cycles": 4,
+  "mnemonic": "LDS",
+  "mode": "IMMEDIATE"
+ },
+ "10DE": {
+  "bytes": 3,
+  "cycles": 6,
+  "mnemonic": "LDS",
+  "mode": "DIRECT"
+ },
+ "10DF": {
+  "bytes": 3,
+  "cycles": 6,
+  "mnemonic": "STS",
+  "mode": "DIRECT"
+ },
+ "10EE": {
+  "bytes": 3,
+  "cycles": 6,
+  "mnemonic": "LDS",
+  "mode": "INDEXED"
+ },
+ "10EF": {
+  "bytes": 3,
+  "cycles": 6,
+  "mnemonic": "STS",
+  "mode": "INDEXED"
+ },
+ "10FE": {
+  "bytes": 4,
+  "cycles": 7,
+  "mnemonic": "LDS",
+  "mode": "EXTENDED"
+ },
+ "10FF": {
+  "bytes": 4,
+  "cycles": 7,
+  "mnemonic": "STS",
+  "mode": "EXTENDED"
+ },
+ "113F": {
+  "bytes": 2,
+  "cycles": 20,
+  "mnemonic": "SWI3",
+  "mode": "INHERENT"
+ },
+ "1183": {
+  "bytes": 4,
+  "cycles": 5,
+  "mnemonic": "CMPU",
+  "mode": "IMMEDIATE"
+ },
+ "118C": {
+  "bytes": 4,
+  "cycles": 5,
+  "mnemonic": "CMPS",
+  "mode": "IMMEDIATE"
+ },
+ "1193": {
+  "bytes": 3,
+  "cycles": 7,
+  "mnemonic": "CMPU",
+  "mode": "DIRECT"
+ },
+ "119C": {
+  "bytes": 3,
+  "cycles": 7,
+  "mnemonic": "CMPS",
+  "mode": "DIRECT"
+ },
+ "11A3": {
+  "bytes": 3,
+  "cycles": 7,
+  "mnemonic": "CMPU",
+  "mode": "INDEXED"
+ },
+ "11AC": {
+  "bytes": 3,
+  "cycles": 7,
+  "mnemonic": "CMPS",
+  "mode": "INDEXED"
+ },
+ "11B3": {
+  "bytes": 4,
+  "cycles": 8,
+  "mnemonic": "CMPU",
+  "mode": "EXTENDED"
+ },
+ "11BC": {
+  "bytes": 4,
+  "cycles": 8,
+  "mnemonic": "CMPS",
+  "mode": "EXTENDED"
+ }
+}
