@@ -23,7 +23,7 @@ Block record (milestone 71 [C, empirical]):
 End block (the load terminator): 00 00 00 00 02 00 (address 0000,
 count 0000).  Every genuine program file carries one further trailing
 byte after the end block (LOADER: 01, EDIT: ff, BASIC: 97, ...); its
-semantics stay [TBD] â badline's synthetic file omits it and the
+semantics stay [TBD] — badline's synthetic file omits it and the
 loader still completes the load, so the parser accepts 0 or 1 trailing
 byte and reports it.
 
@@ -58,11 +58,11 @@ class Block(object):
     def __eq__(self, other):
         return (isinstance(other, Block)
                 and (self.addr, self.count, self.flag, self.bank, self.data)
-                 == (other.addr, other.count, other.flag, other.bank,
+                == (other.addr, other.count, other.flag, other.bank,
                     other.data))
 
     def __repr__(self):
-        return "Block(addr=$%04x count=%d flag=%%02x bank=%d)" % (
+        return "Block(addr=$%04x count=%d flag=$%02x bank=%d)" % (
             self.addr, self.count, self.flag, self.bank)
 
 
@@ -77,32 +77,46 @@ def parse_file_image(data):
     Raises WaterlooFormatError on a malformed or non-block image.
     """
     if not isinstance(data, (bytes, bytearray)):
-        raise WaterlooFormatError("[H[XYÙH]\ÝH]\ÈB]HH]\Ê]JBÙHØÚÜÈH×BÚ[HYNYÙ
-È[]JNZ\ÙHØ]\ÛÑÜX]\ÜØÚÈXY\[Ø]Y]ÙÙ]	Y	HÙBXY\H]VÛÙÙ
-ÈBYXY\OHSÐÐÒÎÙ
-ÏHXZÂYH
-XY\ÌH
-HXY\ÌWBÛÝ[H
-XY\ÌH
-HXY\Ì×BYÈHXY\ÍB[ÈHXY\ÍWBYYOHÜÛÝ[OHZ\ÙHØ]\ÛÑÜX]\ÜYØÚÈXY\	\È]ÙÙ]	Y	H
-XY\^
+        raise WaterlooFormatError("file image must be bytes")
+    data = bytes(data)
+    off = 0
+    blocks = []
+    while True:
+        if off + 6 > len(data):
+            raise WaterlooFormatError(
+                "block header truncated at offset %d" % off)
+        header = data[off:off + 6]
+        if header == END_BLOCK:
+            off += 6
+            break
+        addr = (header[0] << 8) | header[1]
+        count = (header[2] << 8) | header[3]
+        flag = header[4]
+        bank = header[5]
+        if addr == 0 or count == 0:
+            raise WaterlooFormatError(
+                "bad block header %s at offset %d" % (header.hex(), off))
+        if off + 6 + count > len(data):
+            raise WaterlooFormatError(
+                "block data truncated at offset %d" % off)
+        blocks.append(Block(addr, count, flag, bank,
+                            data[off + 6:off + 6 + count]))
+        off += 6 + count
+    rest = len(data) - off
+    if rest > 2:
+        raise WaterlooFormatError("%d bytes after the end block" % rest)
+    trailing = data[off:]
+    return blocks, trailing
 
-KÙJBYÙ
-È
-ÈÛÝ[[]JNZ\ÙHØ]\ÛÑÜX]\ÜØÚÈ]H[Ø]Y]ÙÙ]	Y	HÙBØÚÜË\[
-ØÚÊYÛÝ[YË[Ë]VÛÙ
-ÈÙ
-È
-ÈÛÝ[JJBÙ
-ÏH
-ÈÛÝ[\ÝH[]JHHÙY\ÝZ\ÙHØ]\ÛÑÜX]\ÜY]\ÈY\H[ØÚÈ	H\Ý
-BZ[[ÈH]VÛÙB]\ØÚÜËZ[[ÂY\×ØØÚ×Ú[XYÙJ]JNÚX\ÛYÙ\ÈH\ÝØÚÈXY\ÛÚÈÙ[Z[OÂHÙ[Z[HÙÜ[H[\ÈÛHMH\ÚÜÈÜ[Ú]H]ÐQTØÚÈ
-Y	Ì
-HÜH[ÙYÙ\[ØÚÈ
-Y	LYÈJKYÝ\Ú[Ý[ÙJ]K
-]\Ë]X\^JJHÜ[]JH]\[ÙB]HH]\Ê]JBYH
-]VÌH
-H]VÌWB]\Y[
-ÌL
-H[]VÍH[
-JB
+
+def is_block_image(data):
+    """Cheap sniff: does the first block header look genuine?
+
+    The genuine program files on the m69 disks open with a flat LOADER
+    block (addr $7000) or a banked kernel block (addr $9000, flag 01).
+    """
+    if not isinstance(data, (bytes, bytearray)) or len(data) < 6:
+        return False
+    data = bytes(data)
+    addr = (data[0] << 8) | data[1]
+    return addr in (0x7000, 0x9000) and data[4] in (0, 1)

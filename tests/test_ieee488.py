@@ -835,8 +835,10 @@ class TestWaterlooRealDisk(unittest.TestCase):
       real disk answers FILE NOT PRESENT; 'setup' lives on the Waterloo
       system disk, which the archive does not carry) — the miss path is
       itself the authentic answer [C, empirical: directory = LOADER only];
-    - the disk's genuine first (and only) file LOADER (1293 bytes, load
-      address $0070) is served through the FULL talker handshake,
+    - the disk's genuine first (and only) file LOADER (1293 bytes; its
+      block header 70 00 is load address $7000 BIG-ENDIAN — the m71
+      file-image law, correcting this file's earlier $0070 reading) is
+      served through the FULL talker handshake,
       byte-for-byte, from the real container.
 
     The SuperPET/6809 full-cycle variant (real microMonitor typing
@@ -858,7 +860,9 @@ class TestWaterlooRealDisk(unittest.TestCase):
         entries = self.disk.directory()
         self.assertEqual([e.name for e in entries], ["LOADER"])
         self.assertEqual(len(self.loader), 1293)
-        # genuine load address in the file header: $0070
+        # genuine load address in the block header: $7000 big-endian
+        # (the m70 note read it as $0070; the m71 block-format law
+        # settles the endianness — pet/waterloo.py)
         self.assertEqual(self.loader[:2], b"\x70\x00")
 
     def test_monitor_specs_against_the_real_disk(self):

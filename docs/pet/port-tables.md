@@ -465,3 +465,41 @@ as tests/6809_cycles.json; every dispatched opcode of pet6809/core.py
   of a prior operation (check carry before comparing values); BRN
   falls through — a BRN-skips-poison pattern must be built from a
   taken LBRA, not from a branch the CPU never takes.
+## Waterloo file-image block format (S6, milestone 71) [C/S]
+
+**Provenance:** decoded empirically from the genuine m69 disks
+(sp9000lang.d80, sp9000tut.d80, the v1 and v2 language d64s) — every
+program file on them parses under this law — and cross-checked [S]
+against the badline SuperPET emulator (elektronaut/badline, PR #819,
+spec/badline/pet/superpet/waterloo_traps_spec.rb), whose synthetic
+menu-loaded program uses exactly this layout through the real
+microMonitor. Law lives in pet/waterloo.py; pinned by
+tests/test_waterloo_format.py.
+
+**What the microMonitor expects after the IEEE-488 read (the m65
+mystery closed):** NOT a flat payload — a block-format file image, a
+sequence of records each with a 6-byte header:
+
+- bytes 0-1: load address, BIG-ENDIAN. The m70 note read the LOADER
+  header 70 00 as $0070; the endian law corrects it to $7000.
+- bytes 2-3: byte count of the block's data, BIG-ENDIAN.
+- byte 4: flag. $00 = flat load at the stated address (LOADER, the
+  one flat file, at $7000). $01 = load through the 4K bank window at
+  $9000.
+- byte 5: bank number (0..15) for flag-$01 blocks — the SuperPET's 64K
+  board is 16 banks of 4K, one at a time at $9000 through the bank
+  latch at $EFFC [S, badline README]. The d80 kernels are one 4096-byte
+  block per bank, sequential banks 0,1,2,...; the v2 (No6702) disks
+  split each bank into two records, the second continuing the first
+  (addr += count), both carrying the same bank number.
+- bytes 6..: the data (count bytes).
+
+**Terminator:** the end block 00 00 00 00 02 00 ends the load. Genuine
+files then carry 0-2 further bytes (LOADER: 01, EDIT: ff, COBOL: 0d 34,
+v2 BASIC: 0d 06, v2 APL: 0d 35); semantics [TBD] — badline's synthetic
+file ends at the end block with none and the loader completes, so they
+are tolerated, not required.
+
+**Non-images:** the APL workspace files (apl.* with headers 0a 82 /
+00 36) and text files are NOT block images; pet/waterloo.py's sniff
+is_block_image rejects them.

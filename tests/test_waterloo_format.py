@@ -37,7 +37,6 @@ def _read_d64(path, name):
         return D64(fh.read()).read_file(name)
 
 
-
 def _have(*paths):
     return all(os.path.exists(p) for p in paths)
 
@@ -48,8 +47,8 @@ def _parse_all(data):
     return blocks, trailing
 
 
-class TestLoaderBlockhunittest.TestCase):
-    """LOADER: one flat block at $7000 â ° the endian correction.
+class TestLoaderBlock(unittest.TestCase):
+    """LOADER: one flat block at $7000 — the endian correction.
 
     The m70 note read the LOADER header 70 00 as load address $0070;
     the block-format law (big-endian, cross-checked against badline's
@@ -63,8 +62,8 @@ class TestLoaderBlockhunittest.TestCase):
         blocks, trailing = parse_file_image(loader)
         self.assertEqual(len(blocks), 1)
         blk = blocks[0]
-        self.assertEqual(blk.addr, 0x7000)     # big-endian 70 00
-        self.assertEqual(blk.count, 1280)      # big-endian 05 00
+        self.assertEqual(blk.addr, 0x7000)      # big-endian 70 00
+        self.assertEqual(blk.count, 1280)        # big-endian 05 00
         self.assertEqual(blk.flag, 0x00)         # flat load, not banked
         self.assertEqual(blk.bank, 0)
         self.assertEqual(blk.data, loader[6:6 + 1280])
@@ -82,9 +81,9 @@ class TestLoaderBlockhunittest.TestCase):
         """[S] badline waterloo_traps_spec.rb: a program that loads at
         $1000, 13 code bytes, end block, no trailing byte."""
         code = bytes([0x8e, 0x80, 0x00, 0x86, 0x4f, 0xa7, 0x80,
-                       0x86, 0x4b, 0xa7, 0x84, 0x20, 0xfe])
-          program = (bytes[[0x10, 0x00, 0x00, len(code), 0x80, 0x80])
-                  + code + END_BLOCK)
+                      0x86, 0x4b, 0xa7, 0x84, 0x20, 0xfe])
+        program = (bytes([0x10, 0x00, 0x00, len(code), 0x00, 0x00])
+                   + code + END_BLOCK)
         blocks, trailing = parse_file_image(program)
         self.assertEqual(blocks, [Block(0x1000, len(code), 0x00, 0, code)])
         self.assertEqual(trailing, b"")  # the loader accepts no trailing bytes
@@ -100,7 +99,7 @@ class TestBankedKernelBlocks(unittest.TestCase):
         self.assertEqual(len(blocks), 3)
         self.assertEqual([b.bank for b in blocks], [0, 1, 2])
         for b in blocks:
-            self.assertEqual(b.flag, 0x01)     # banked load
+            self.assertEqual(b.flag, 0x01)       # banked load
             self.assertEqual(b.addr, BANK_WINDOW)  # through the window
             self.assertLessEqual(b.count, BANK_SIZE)
             self.assertGreater(b.count, 0)
@@ -118,12 +117,59 @@ class TestBankedKernelBlocks(unittest.TestCase):
             data = disk.read_file(entry.name)
             if is_block_image(data):
                 blocks, trailing = parse_file_image(data)
-                  total = sum(6 + b.count for b in blocks)
-                  self.assertEqual(total + len(END_BLOCK) + len(trailing), count_of_the_disk_or ,len(16: yes), msg="unaccounted bytes in %r" % entry.name)
+                total = sum(6 + b.count for b in blocks)
+                self.assertEqual(total + len(END_BLOCK) + len(trailing),
+                                 len(data),
+                                 msg="unaccounted bytes in %r" % entry.name)
                 self.assertLessEqual(len(trailing), 2)   # 0-2 [TBD] bytes
                 for b in blocks:
                     self.assertIn(b.flag, (0x00, 0x01))
                     self.assertLessEqual(b.count, BANK_SIZE)
                 names.append(entry.name)
         # the eight genuine 6809 programs are all block images
-        self.assertEqual(sorted(names), sorteb¢²$ÄôDU""Â$TDB"Â$$42"Â%44Â"À¢$dõ%E$â"Â$Â"Â$4ô$ôÂ"Â$DUdTÄõÔTåB%Ò 
+        self.assertEqual(sorted(names), sorted(
+            ["LOADER", "EDIT", "BASIC", "PASCAL",
+             "FORTRAN", "APL", "COBOL", "DEVELOPMENT"]))
+
+    @unittest.skipUnless(_have(N1_D64), "No6702-1 not in disks/")
+    def test_no6702_continuation_pairs(self):
+        """The v2 BASIC splits each bank into two records: the second
+        record's address continues the first (addr += count), both
+        carry the same bank number, and the pair fits one 4K bank."""
+        basic = _read_d64(N1_D64, "BASIC")
+        blocks, trailing = parse_file_image(basic)
+        self.assertGreater(len(blocks), 4)
+        for first, second in zip(blocks[0::2], blocks[1::2]):
+            self.assertEqual(second.bank, first.bank)
+            self.assertEqual(second.addr, first.addr + first.count)
+            self.assertLessEqual(first.count + second.count, BANK_SIZE)
+            self.assertEqual(first.flag, 0x01)
+            self.assertEqual(second.flag, 0x01)
+        self.assertEqual(trailing, b"\x0d\x06")
+
+    @unittest.skipUnless(_have(N2_D64), "No6702-2 not in disks/")
+    def test_no6702_apl_banks(self):
+        apl = _read_d64(N2_D64, "APL")
+        blocks, trailing = parse_file_image(apl)
+        self.assertEqual([b.bank for b in blocks],
+                         list(range(len(blocks))))   # sequential banks
+        self.assertGreater(len(blocks), 8)
+        self.assertEqual(trailing, b"\x0d\x35")
+
+
+class TestNonBlockImages(unittest.TestCase):
+    """APL workspaces and text files are not block images."""
+
+    @unittest.skipUnless(_have(LANG_D80), "sp9000lang.d80 not in disks/")
+    def test_workspace_rejected(self):
+        apl_index = _read_d80(LANG_D80, "apl.index")
+        self.assertFalse(is_block_image(apl_index))
+        with self.assertRaises(WaterlooFormatError):
+            parse_file_image(apl_index)
+
+    def test_end_block_constant(self):
+        self.assertEqual(END_BLOCK, b"\x00\x00\x00\x00\x02\x00")
+
+
+if __name__ == "__main__":
+    unittest.main()
