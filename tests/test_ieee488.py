@@ -819,8 +819,6 @@ class TestContainerMount(unittest.TestCase):
             os.unlink(path)
 
 
-
-
 WATERLOO_D64 = os.path.join(ROOT, "disks", "Waterloo-Language-1.d64")
 
 
@@ -922,7 +920,7 @@ class TestWaterlooRealDisk(unittest.TestCase):
                      "Waterloo-Language-1.d64 not present in disks/ (m69)")
 class TestWaterlooDirectoryOn8032(unittest.TestCase):
     """Milestone 70, machine leg: the REAL disk's directory served
-    through the booted 8032 (BASIC 4 DIRECTORY -> kernal '
+    through the booted 8032 (BASIC 4 DIRECTORY -> kernal "$" stream ->
     IEEE talker -> screen).  The genuine title and the genuine LOADER
     line cross the real handshake without any synthetic content."""
 
@@ -954,99 +952,7 @@ class TestWaterlooDirectoryOn8032(unittest.TestCase):
         # the transaction ran over the bus: full DIRECTORY talk cycles
         self.assertIn("TALK 8", self.dev.log)
         self.assertTrue(any(e.startswith("SPEC") for e in self.dev.log))
-        # the genuine one-file ' title line + LOADER line +
-        # blocks-free = 94 bytes on the real disk [C, empirical]
-        self.assertEqual(self.dev.tx_count, 94)
-        self.assertIn("BLOCKS FREE", text)
-
-
-if __name__ == "__main__":
-    unittest.main()
- stream ->
-    IEEE talker -> screen).  The genuine title and the genuine LOADER
-    line cross the real handshake without any synthetic content."""
-
-    @classmethod
-    def setUpClass(cls):
-        from pet.rom_loader import load_pet8032_roms
-        from pet.bus_40xx import Bus40xx
-        from pet.machine import Machine
-        res = load_pet8032_roms(ROMS)
-        if res is None:
-            raise unittest.SkipTest("8032 ROMs not present")
-        rom_img, char = res
-        drv = VirtualDrive()
-        drv.mount_image(WATERLOO_D64)
-        cls.dev = IEEE488Device(drv)
-        cls.bus = Bus40xx(rom_img, char, screen_bytes=2048, ram_size=32768)
-        cls.bus.ieee = cls.dev
-        cls.m = Machine(cls.bus)
-        cls.m.run(20_000_000)
-        cls.m.type_text("DIRECTORY\r", hold=60000, gap=8000)
-        cls.m.run(16_000_000)
-
-    def test_directory_lists_the_real_waterloo_disk(self):
-        text = self.m.screen_text()
-        # the genuine disk title and its one genuine file
-        self.assertIn("LANGUAGES/1 OF 3", text)
-        self.assertIn("LOADER", text)
-        self.assertIn("READY.", text)
-        # the transaction ran over the bus: full DIRECTORY talk cycles
-        self.assertIn("TALK 8", self.dev.log)
-        self.assertTrue(any(e.startswith("SPEC") for e in self.dev.log))
-        # the genuine one-file '
-    unittest.main()
- stream: title line + LOADER line +
-        # blocks-free = 94 bytes on the real disk [C, empirical]
-        self.assertEqual(self.dev.tx_count, 94)
-        self.assertIn("BLOCKS FREE", text)
-
-
-if __name__ == "__main__":
-    unittest.main()
- stream: title line + LOADER line +
-        # blocks-free = 94 bytes on the real disk [C, empirical]
-        self.assertEqual(self.dev.tx_count, 94)
-        self.assertIn("BLOCKS FREE", text)
-
-
-if __name__ == "__main__":
-    unittest.main()
- stream ->
-    IEEE talker -> screen).  The genuine title and the genuine LOADER
-    line cross the real handshake without any synthetic content."""
-
-    @classmethod
-    def setUpClass(cls):
-        from pet.rom_loader import load_pet8032_roms
-        from pet.bus_40xx import Bus40xx
-        from pet.machine import Machine
-        res = load_pet8032_roms(ROMS)
-        if res is None:
-            raise unittest.SkipTest("8032 ROMs not present")
-        rom_img, char = res
-        drv = VirtualDrive()
-        drv.mount_image(WATERLOO_D64)
-        cls.dev = IEEE488Device(drv)
-        cls.bus = Bus40xx(rom_img, char, screen_bytes=2048, ram_size=32768)
-        cls.bus.ieee = cls.dev
-        cls.m = Machine(cls.bus)
-        cls.m.run(20_000_000)
-        cls.m.type_text("DIRECTORY\r", hold=60000, gap=8000)
-        cls.m.run(16_000_000)
-
-    def test_directory_lists_the_real_waterloo_disk(self):
-        text = self.m.screen_text()
-        # the genuine disk title and its one genuine file
-        self.assertIn("LANGUAGES/1 OF 3", text)
-        self.assertIn("LOADER", text)
-        self.assertIn("READY.", text)
-        # the transaction ran over the bus: full DIRECTORY talk cycles
-        self.assertIn("TALK 8", self.dev.log)
-        self.assertTrue(any(e.startswith("SPEC") for e in self.dev.log))
-        # the genuine one-file '
-    unittest.main()
- stream: title line + LOADER line +
+        # the genuine one-file "$" stream: title line + LOADER line +
         # blocks-free = 94 bytes on the real disk [C, empirical]
         self.assertEqual(self.dev.tx_count, 94)
         self.assertIn("BLOCKS FREE", text)
