@@ -1,3 +1,1 @@
-"""Waterloo file-image block format (milestone 71).
-
-What the SuperPET mic
+remove me
