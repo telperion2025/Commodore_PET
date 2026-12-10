@@ -1,1 +1,1 @@
-"""x
+"""Waterloo file-image block format (milestone 71).
