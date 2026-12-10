@@ -375,4 +375,4 @@ class MachineSuperpet:
                 line.append(chr(ch) if 0x20 <= ch < 0x7F else
                             ("\x00" if ch == 0 else " "))
             rows.append(''.join(line).replace("\x00", "").rstrip())
-        return '\n'.join(rows  
+        return '\n'.join(rows)

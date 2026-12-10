@@ -143,4 +143,4 @@ the SuperPET) is **67 → 70 → 71 → 72**: D80 parser, real image served,
 post-load format decoded, language boots.  Items 93/94 are now DONE too:
 the 6702 dongle law (93) makes even the PROTECTED sp9000lang.d80 disks
 boot, and the $EFF8 syslatch (94) switches CPUs both ways against the
-genuine ROMs.  With 95/96 ticked, the Rung E ladder is complet  
+genuine ROMs.  With 95/96 ticked, the Rung E ladder is complete.
