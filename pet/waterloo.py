@@ -62,7 +62,7 @@ class Block(object):
                     other.data))
 
     def __repr__(self):
-        return "Block(addr=$%04x count=%d flag=%%02x bank=%d%" % (
+        return "Block(addr=$%04x count=%d flag=%%02x bank=%d)" % (
             self.addr, self.count, self.flag, self.bank)
 
 
