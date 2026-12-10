@@ -117,7 +117,9 @@ RAM_TEST = [
     [0x86, 0x10],                    # LDA #$10
     [0xB7, 0x40, 0x01],              # STA $4001       banks verified
     # ---- system latch D1: dynamic-RAM write-protect
-    [0x5F],                          # CLRB            bank 0
+    # [m94] the syslatch gate must be open (bank latch bit 7) for the
+    # $EFF8 write below: bank 0 + gate = $80
+    [0xC6, 0x80],                    # LDB #$80        bank 0 + gate open
     [0xF7, 0xEF, 0xFC],              # STB $EFFC
     [0x86, 0x02],                    # LDA #$02
     [0xB7, 0xEF, 0xF8],              # STA $EFF8       D1 protect on
@@ -213,7 +215,7 @@ class TestSuperpetBankedRamBus(unittest.TestCase):
 
     def test_syslatch_d1_write_protect(self):
         bus = _bus()
-        bus.write(0xEFFC, 3)
+        bus.write(0xEFFC, 0x83)               # bank 3 + syslatch gate open
         bus.write(0x9800, 0x11)
         bus.write(0xEFF8, 0x02)                # D1: dynamic-RAM protect
         bus.write(0x9800, 0x99)                # must be dropped
@@ -225,11 +227,13 @@ class TestSuperpetBankedRamBus(unittest.TestCase):
 
     def test_reset_clears_registers(self):
         bus = _bus()
-        bus.write(0xEFFC, 7)
+        bus.write(0xEFFC, 0x87)               # bank 7 + gate open
         bus.write(0xEFFE, 1)
         bus.write(0xEFF8, 0x02)
+        self.assertEqual(bus.syslatch, 0x02)   # really latched pre-reset
         bus.reset()                            # /RES
         self.assertEqual(bus.bank, 0)
+        self.assertEqual(bus.bank_latch, 0)
         self.assertEqual(bus.select9, 0)
         self.assertEqual(bus.syslatch, 0)
         self.assertEqual(bus.read(0x9000), bus.ram64[0])   # bank 0 window
@@ -278,4 +282,4 @@ class TestSuperpet64kRamTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main(  

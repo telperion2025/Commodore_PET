@@ -12,6 +12,7 @@ class Bus2001(Bus):
         self.cycles = 0            # bus cycle counter (tape playback)
         self.ram_size = ram_size
         self.ram = bytearray(ram_size)
+        self.diag_low = False       # m94: SuperPET syslatch D3 diagnostic sense
         self.rom = bytearray(rom_image)  # expected 0x7000
         if len(self.rom) < 0x7000:
             self.rom += bytearray(0x7000 - len(self.rom))
@@ -62,6 +63,10 @@ class Bus2001(Bus):
             v &= ~0x10
         if self.cassette_sense_2:
             v &= ~0x20
+        # m94: SuperPET syslatch D3 pulls the PA7 diagnostic sense low
+        # [S: Commodore 324037 schematic]; neutral on a plain PET.
+        if getattr(self, "diag_low", False):
+            v &= ~0x80 & 0xFF
         return v
 
     def _pia1_pa_w(self, val):

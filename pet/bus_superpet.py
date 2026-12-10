@@ -15,21 +15,30 @@ the schematics; cross-checked against the Waterloo ROM behaviour]:
   $E800-$EFFF  I/O: the 8032's own I/O area ($E8xx: CRTC/VIA/PIA) plus the
                SuperPET registers:
                  $EFF0-$EFF3  6551 ACIA
-                 $EFE0-$EFE3  6702 protection chip (dongle) [TBD]
+                 $EFE0-$EFE3  6702 protection chip (dongle) [m93: the
+                                full register law is in pet/dongle.py]
                  $EFF8-$EFFB  system latch (w/o):
                                 D0 CPU select: 0=6809, 1=6502
                                 D1 dynamic-RAM write-protect
                                 D3 diagnostic pin on the user port
+                              Writes are GATED by the bank latch $EFFC
+                              bit 7 (gate open = 1) [m94]
                  $EFFC-$EFFD  bank select (w/o), bits 0-3;
-                                bit 7 low = write-protect system latch
+                                bit 7 = system-latch write gate
                  $EFFE-$EFFF  $9xxx ROM(1)/RAM(0) select (w/o), cleared /RES
   $F000-$FFFF  Waterloo ROM (4K, includes the 6809 vectors)
 
 The 6502-mode boot of a SuperPET is a stock 8032 (bus_40xx); this bus only
-serves the 6809 side.
+serves the 6809 side.  CPU switching (m94): the syslatch $EFF8 D0 selects
+which CPU drives the shared bus; the incoming CPU is released from RESET,
+the other freezes; the PET IRQ line reaches both.  SW2 on the MMF 9000
+board hard-wires the 6502 select to the program position, so the latch bit
+is the only software path [S: badline superpet.rb/board.rb after Levak
+PET-Interfaces.txt, Fachat's SuperPET page, Commodore 324037 schematic].
 """
 
 from pet.bus_40xx import Bus40xx
+from pet.dongle import Dongle6702
 from pet6809.core import CPU6809
 
 
@@ -93,9 +102,11 @@ class BusSuperpet:
         self.rom = waterloo_image   # 64K Waterloo image (holes 0xFF)
         self.ram64 = bytearray(0x10000)   # 16 x 4K banks at $9xxx
         self.bank = 0
+        self.bank_latch = 0         # raw $EFFC byte (bit 7 = syslatch gate)
         self.select9 = 0            # $EFFE bit0: 0=RAM (reset state)
         self.syslatch = 0
         self.acia = ACIA6551()
+        self.dongle = Dongle6702(bus8032)   # 6702 protection chip [m93]
         # optional 4K ROM socket at $9xxx (not part of the Waterloo set)
         self.rom9 = None
 
@@ -104,8 +115,10 @@ class BusSuperpet:
         SuperPET registers: bank select, the $9xxx ROM/RAM select and
         the system latch all power up 0."""
         self.bank = 0
+        self.bank_latch = 0
         self.select9 = 0
         self.syslatch = 0
+        self.dongle.reset()
 
     # ---------------------------------------------------------------- state
     @property
@@ -119,9 +132,7 @@ class BusSuperpet:
     # ------------------------------------------------------------------ I/O
     def _superpet_io_read(self, addr):
         if 0xEFE0 <= addr <= 0xEFE3:
-            # 6702 protection chip: undocumented [TBD].  Return 0xFF;
-            # if a Waterloo ROM checks it, this is the knob to adjust.
-            return 0xFF
+            return self.dongle.read(addr - 0xEFE0)
         if 0xEFF0 <= addr <= 0xEFF3:
             return self.acia.read(addr - 0xEFF0)
         if 0xEFF8 <= addr <= 0xEFFB:
@@ -134,15 +145,24 @@ class BusSuperpet:
 
     def _superpet_io_write(self, addr, value):
         if 0xEFE0 <= addr <= 0xEFE3:
-            return          # 6702: ignore [TBD]
+            self.dongle.write(addr - 0xEFE0, value)
+            return
         if 0xEFF0 <= addr <= 0xEFF3:
             self.acia.write(addr - 0xEFF0, value)
             return
         if 0xEFF8 <= addr <= 0xEFFB:
-            # D0=1 would power up the 6502: modelled as a flag only [TBD]
+            # [m94] System-latch writes are gated by bank-latch bit 7
+            # [S: Commodore 324037 schematic; badline board.rb].  D0
+            # selects the CPU, D1 write-protects the dynamic RAM (the
+            # write() path), D3 pulls the PIA1 PA7 diagnostic sense low.
+            if not (self.bank_latch & 0x80):
+                return
             self.syslatch = value
+            self.b.diag_low = bool(value & 0x08)
             return
         if 0xEFFC <= addr <= 0xEFFD:
+            # bank select; the raw byte is kept: bit 7 gates $EFF8 writes
+            self.bank_latch = value & 0xFF
             self.bank = value & 0x0F
             return
         if 0xEFFE <= addr <= 0xEFFF:
@@ -193,12 +213,94 @@ class BusSuperpet:
         # Waterloo ROM area: not writable
 
 
-class MachineSuperpet:
-    """SuperPET in 6809 mode: Waterloo ROM boots from the 6809 reset vector
-    ($FFFE -> $FF00) and prints its menu to the shared 8032 screen RAM.
-    The 6502 side stays parked (syslatch D0); switching CPUs is [TBD]."""
+class BusSuperpet6502View:
+    """6502-space view of the SuperPET (m94).  The 6502 sees the stock
+    8032 map through the shared bus (RAM, screen, ROM, $E8xx PIA/VIA/
+    CRTC), EXCEPT $EFE0-$EFFF, which are the SuperPET registers (6702
+    dongle, ACIA, syslatch, bank select, $9xxx select) [S: the 324037
+    schematic decodes the register block for whichever CPU is active]."""
 
-    # Unshifted business-keyboard matrix, observed empirically against the
+    def __init__(self, bus):
+        self._bus = bus          # the BusSuperpet
+        # attributes the machine/tests poke on the shared bus:
+        self.b = bus.b
+
+    def read(self, addr):
+        addr &= 0xFFFF
+        if 0xEFE0 <= addr <= 0xEFFF:
+            return self._bus._superpet_io_read(addr)
+        return self._bus.b.read(addr)
+
+    def write(self, addr, value):
+        addr &= 0xFFFF
+        value &= 0xFF
+        if 0xEFE0 <= addr <= 0xEFFF:
+            self._bus._superpet_io_write(addr, value)
+            return
+        self._bus.b.write(addr, value)
+
+
+class MachineSuperpet:
+    """SuperPET with CPU switching (m94).  Waterloo ROM boots from the
+    6809 reset vector ($FFFE -> $FF00) and prints its menu to the shared
+    8032 screen RAM.  The syslatch $EFF8 D0 (gate $EFFC bit 7 open)
+    selects the active CPU: the incoming CPU is released from RESET, the
+    other freezes; the PET IRQ line reaches both."""
+
+    def __init__(self, bus):
+        self.bus = bus
+        if hasattr(bus, "reset"):
+            bus.reset()
+        self.cpu = CPU6809(bus)
+        self.cpu.reset()
+        self.cpu6502 = None        # created lazily on first switch
+        self.active_cpu = self.cpu
+        self.steps = 0
+        b = self.bus.b
+        b.sync = 1
+        if hasattr(b.pia1, "cb1_w"):
+            b.pia1.cb1_w(1)
+
+    def _ensure_6502(self):
+        """Create the 6502 (with its stock-8032 bus view) on demand."""
+        if self.cpu6502 is None:
+            from pet6502.core import CPU6502
+            self.cpu6502 = CPU6502(BusSuperpet6502View(self.bus))
+        return self.cpu6502
+
+    def _switch_to(self, cpu):
+        """[S: 324037 schematic] the incoming CPU starts from RESET."""
+        if cpu is self.active_cpu:
+            return
+        cpu.reset()
+        self.active_cpu = cpu
+
+    def step(self):
+        # syslatch D0: 1 = 6502 drives the bus, 0 = 6809 [m94]
+        want = self._ensure_6502() if (self.bus.syslatch & 1) else self.cpu
+        self._switch_to(want)
+        cpu = self.active_cpu
+        if cpu is self.cpu:
+            cpu.step()
+            cycles = 2
+        else:
+            cycles = cpu.step()
+            if not cycles:
+                cycles = 2
+        b = self.bus.b
+        b.tick(cycles)
+        # video sync toggle (60Hz cadence, same law as Machine2001): the
+        # Waterloo monitor's idle loop SYNCs waiting for this interrupt
+        if self.steps % 1000 == 999:
+            b.sync ^= 1
+            if hasattr(b.pia1, "cb1_w"):
+                b.pia1.cb1_w(b.sync)
+        # PET IRQ line reaches both CPUs; only the active one samples it
+        pia_irq = b.pia1.irq() if hasattr(b.pia1, "irq") else False
+        cpu.irq_line = pia_irq or b.via.irq()
+        if self.cpu6502 is not None and self.cpu6502 is not cpu:
+            self.cpu6502.irq_line = pia_irq or b.via.irq()
+        self.steps += 1
     # Waterloo monitor's own scan (press each row/col, read the echo) [S].
     # A keypress pulls the matrix bit LOW; key_rows[row] bit col = 0.
     # (0,5) also emits space and several positions emit Return (business
@@ -220,32 +322,6 @@ class MachineSuperpet:
         '\r': (0, 6),
     }
     SHIFT = (6, 6)     # held while typing gives uppercase [C, observed]
-
-    def __init__(self, bus):
-        self.bus = bus
-        if hasattr(bus, "reset"):
-            bus.reset()
-        self.cpu = CPU6809(bus)
-        self.cpu.reset()
-        self.steps = 0
-        b = self.bus.b
-        b.sync = 1
-        if hasattr(b.pia1, "cb1_w"):
-            b.pia1.cb1_w(1)
-
-    def step(self):
-        self.cpu.step()
-        b = self.bus.b
-        b.tick(2)
-        # video sync toggle (60Hz cadence, same law as Machine2001): the
-        # Waterloo monitor's idle loop SYNCs waiting for this interrupt
-        if self.steps % 1000 == 999:
-            b.sync ^= 1
-            if hasattr(b.pia1, "cb1_w"):
-                b.pia1.cb1_w(b.sync)
-        pia_irq = b.pia1.irq() if hasattr(b.pia1, "irq") else False
-        self.cpu.irq_line = pia_irq or b.via.irq()
-        self.steps += 1
 
     def run(self, n):
         for _ in range(n):
@@ -299,4 +375,4 @@ class MachineSuperpet:
                 line.append(chr(ch) if 0x20 <= ch < 0x7F else
                             ("\x00" if ch == 0 else " "))
             rows.append(''.join(line).replace("\x00", "").rstrip())
-        return '\n'.join(rows)
+        return '\n'.join(rows  
