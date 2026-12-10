@@ -748,8 +748,13 @@ class TestSuperpetIeeeLoad(unittest.TestCase):
         self.assertIn("UNLISTEN", dev.log)
         self.assertTrue(any(e.startswith("SPEC") and "setup" in e
                            for e in dev.log))
-        # every byte of the file was handed over the talker handshake
-        self.assertEqual(dev.tx_count, len(payload))
+        # every byte of the file was handed over the talker handshake,
+        # plus the DOS status line the monitor reads around the load
+        # (channel law, m72): SEC $6F serves "00, OK,00,00\r" (13
+        # bytes) before the data phase, after the CLOSE, and once more
+        # before the menu redraw — three status talks in total [C,
+        # empirical log trace]
+        self.assertEqual(dev.tx_count, len(payload) + 3 * 13)
 
     def test_diskless_boot_unchanged_without_device(self):
         """No attached device must keep the historical diskless path."""

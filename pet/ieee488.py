@@ -283,6 +283,12 @@ class IEEE488Device:
         self.talk_queue = None
         self.talk_pos = 0
         self.talk_started = False
+        # DOS message channel (sec $6F, channel 15) [C, m72]: the
+        # Waterloo monitor reads one CR-terminated status line from it
+        # after the LISTEN/UNLISTEN open, before the TALK $60 data phase
+        self.status_line = b"00, OK,00,00\r"
+        self._talking_status = False   # current talk serves the status line
+        self._file_state = None        # stashed file talk across a status talk
         # observability for tests
         self.log = []
         self.rx_bytes = []      # bytes we received (listener role)
@@ -424,6 +430,9 @@ class IEEE488Device:
             self.log.append("LISTEN 8")
         elif (b & 0xE0) == TALK and (b & 0x1F) == 8:
             self.talking = True
+            # a fresh TALK 8 returns to the file queue after a status
+            # talk [C, m72]: the monitor's data phase is TALK 8 SEC $60
+            self._restore_file_talk()
             self.log.append("TALK 8")
         elif (b & 0xF0) == 0xF0:
             # secondary $F0+n: OPEN channel n; the name follows with
@@ -434,6 +443,14 @@ class IEEE488Device:
             # secondary $60+n: data channel n (write when listening,
             # read when talking) [C, m74/m75]
             self.listen_mode = ("data", b & 0x0F)
+            if self.talking:
+                if b == 0x6F:
+                    # the DOS message channel: the monitor reads one
+                    # CR-terminated status line here between the open
+                    # and the data phase [C, m72, empirical]
+                    self._select_status_talk()
+                else:
+                    self._restore_file_talk()
             self.log.append("SEC %02x" % b)
         elif (b & 0xF0) == 0xE0:
             # secondary $E0+n: CLOSE channel n; the UNLISTEN that
@@ -544,9 +561,12 @@ class IEEE488Device:
         data = self.drive.lookup(spec) if self.drive.mounted else None
         if data is None:
             self.talk_queue = b""
+            # the DOS message channel reports the miss [C, m72]
+            self.status_line = b"62, FILE NOT FOUND,00,00\r"
             self.log.append("FILE not found (virtual drive)")
         else:
             self.talk_queue = data
+            self.status_line = b"00, OK,00,00\r"
             self.log.append("FILE %r (%d bytes)" % (spec, len(data)))
         self.talk_pos = 0
         self.talk_started = False   # a fresh spec restarts the talker [C, m74]
@@ -554,3 +574,42 @@ class IEEE488Device:
         self.eoi_low = False
         self.byte_armed = False
         self.data_pins = 0xFF
+
+    def _select_status_talk(self):
+        """Serve the DOS status line on the talker, stashing the file
+        talk so the following TALK 8 SEC $60 data phase resumes it
+        [C, m72, empirical: the monitor's load sequence is
+        LISTEN 8 SEC $F0 <spec> UNLISTEN, TALK 8 SEC $6F <status line>,
+        TALK 8 SEC $60 <data>]."""
+        if self._file_state is None and self.talk_queue is not None \
+                and not self._talking_status:
+            self._file_state = (self.talk_queue, self.talk_pos,
+                                self.talk_started)
+        self._talking_status = True
+        self.talk_queue = self.status_line
+        self.talk_pos = 0
+        self.talk_started = False
+        self.dav_low = False
+        self.eoi_low = False
+        self.byte_armed = False
+        self.data_pins = 0xFF
+        self.log.append("STATUS talk (%d bytes)" % len(self.status_line))
+
+    def _restore_file_talk(self):
+        """Drop back to the stashed file talk after a status talk
+        [C, m72].  A bare TALK 8 or SEC $60 does this."""
+        if not self._talking_status:
+            return
+        self._talking_status = False
+        if self._file_state is not None:
+            self.talk_queue, self.talk_pos, self.talk_started = \
+                self._file_state
+            self._file_state = None
+        else:
+            self.talk_pos = 0
+            self.talk_started = False
+        self.dav_low = False
+        self.eoi_low = False
+        self.byte_armed = False
+        self.data_pins = 0xFF
+        self.log.append("FILE talk restored")
