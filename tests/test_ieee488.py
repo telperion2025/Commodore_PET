@@ -819,5 +819,150 @@ class TestContainerMount(unittest.TestCase):
             os.unlink(path)
 
 
+
+
+WATERLOO_D64 = os.path.join(ROOT, "disks", "Waterloo-Language-1.d64")
+
+
+@unittest.skipUnless(os.path.exists(WATERLOO_D64),
+                     "Waterloo-Language-1.d64 not present in disks/ (m69)")
+class TestWaterlooRealDisk(unittest.TestCase):
+    """Milestone 70: genuine Waterloo bytes through the IEEE-488 handshake.
+
+    The real v1 language disk (zimmers Waterloo-Language-1.d64, disk title
+    'LANGUAGES/1 OF 3', m69 manifest md5 1c6272fd48527312fb32ca38932871c0)
+    mounted through the real D64 parser.  Two genuine laws:
+
+    - the monitor's boot request 'setup' is NOT on the language disk (the
+      real disk answers FILE NOT PRESENT; 'setup' lives on the Waterloo
+      system disk, which the archive does not carry) — the miss path is
+      itself the authentic answer [C, empirical: directory = LOADER only];
+    - the disk's genuine first (and only) file LOADER (1293 bytes, load
+      address $0070) is served through the FULL talker handshake,
+      byte-for-byte, from the real container.
+
+    The SuperPET/6809 full-cycle variant (real microMonitor typing
+    'loader' with this disk mounted) stays with the Waterloo-ROM tests.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        from pet.d64 import D64
+        cls.disk = D64.from_file(WATERLOO_D64)
+        cls.loader = cls.disk.read_file("LOADER")
+        cls.drive = VirtualDrive()
+        cls.drive.mount_image(WATERLOO_D64)
+        cls.dev = IEEE488Device(cls.drive)
+        cls.h = DevHarness(cls.dev)
+
+    def test_real_disk_identity(self):
+        self.assertEqual(self.disk.disk_name(), "LANGUAGES/1 OF 3")
+        entries = self.disk.directory()
+        self.assertEqual([e.name for e in entries], ["LOADER"])
+        self.assertEqual(len(self.loader), 1293)
+        # genuine load address in the file header: $0070
+        self.assertEqual(self.loader[:2], b"\x70\x00")
+
+    def test_monitor_specs_against_the_real_disk(self):
+        # the microMonitor's genuine spec forms (m68 law) on real bytes
+        self.assertEqual(self.drive.lookup(b"1:\xffloader,PRG"), self.loader)
+        self.assertEqual(self.drive.lookup(b"\x00LOADER\x00"), self.loader)
+        self.assertEqual(self.drive.lookup(b"1:\xffload*,PRG"), self.loader)
+        self.assertEqual(self.drive.lookup(b"loader"), self.loader)
+        # the miss law: the monitor's 'setup' is not on this disk
+        self.assertIsNone(self.drive.lookup(b"1:\xffsetup,PRG"))
+        self.assertIsNone(self.drive.lookup(b"setup"))
+
+    def test_genuine_loader_served_through_full_handshake(self):
+        """Every one of the 1293 genuine bytes crosses the talker
+        handshake (DAV/NRFD/NDAC per byte, EOI on the final byte)."""
+        h, dev = self.h, self.dev
+        # LISTEN phase carries the genuine monitor spec
+        h.atn_assert()
+        h.send_byte(LISTEN | 8)
+        h.send_byte(0xF0)                     # secondary: channel 0
+        h.atn_release()
+        for ch in b"1:\xffloader,PRG":        # spec bytes with ATN released
+            h.send_byte(ch)
+        h.atn_assert()
+        h.send_byte(UNLISTEN)
+        h.atn_release()
+        self.assertEqual(dev.talk_queue, self.loader)
+        # TALK phase: accept every byte with the ROM latch law
+        h.atn_assert()
+        h.send_byte(TALK | 8)
+        h.send_byte(0x60)                     # secondary: read channel
+        h.atn_release()
+        dev.io_write(PIA2_CRA, 0x04)           # NDAC asserted (bit3 low)
+        h.pb(0xFF)                             # NRFD out released
+        received = bytearray()
+        n = len(self.loader)
+        for i in range(n):
+            pb = h.read_pb()
+            self.assertEqual(pb & 0x80, 0, "DAV low: byte %d valid" % i)
+            received.append((~dev.io_read(PIA2_ORA, 0)) & 0xFF)
+            # EOI rides the final byte only (PIA1 PA bit 6, active low)
+            eoi = dev.io_read(0x10, 0xFF) & 0x40
+            self.assertEqual(eoi, 0 if i == n - 1 else 0x40,
+                             "EOI law at byte %d" % i)
+            # accept: NRFD-low latch step, then NDAC released
+            h.pb(0xFD)
+            dev.io_write(PIA2_CRA, 0x0C)
+            if i < n - 1:
+                # re-arm for the next byte
+                h.pb(0xFF)
+                dev.io_write(PIA2_CRA, 0x04)
+        self.assertEqual(bytes(received), self.loader)
+        self.assertEqual(dev.tx_count, n)
+        # EOI released once the final byte is accepted
+        self.assertTrue(dev.io_read(0x10, 0xFF) & 0x40)
+
+
+@unittest.skipUnless(os.path.exists(WATERLOO_D64),
+                     "Waterloo-Language-1.d64 not present in disks/ (m69)")
+class TestWaterlooDirectoryOn8032(unittest.TestCase):
+    """Milestone 70, machine leg: the REAL disk's directory served
+    through the booted 8032 (BASIC 4 DIRECTORY -> kernal '
+    unittest.main()
+ stream ->
+    IEEE talker -> screen).  The genuine title and the genuine LOADER
+    line cross the real handshake without any synthetic content."""
+
+    @classmethod
+    def setUpClass(cls):
+        from pet.rom_loader import load_pet8032_roms
+        from pet.bus_40xx import Bus40xx
+        from pet.machine import Machine
+        res = load_pet8032_roms(ROMS)
+        if res is None:
+            raise unittest.SkipTest("8032 ROMs not present")
+        rom_img, char = res
+        drv = VirtualDrive()
+        drv.mount_image(WATERLOO_D64)
+        cls.dev = IEEE488Device(drv)
+        cls.bus = Bus40xx(rom_img, char, screen_bytes=2048, ram_size=32768)
+        cls.bus.ieee = cls.dev
+        cls.m = Machine(cls.bus)
+        cls.m.run(20_000_000)
+        cls.m.type_text("DIRECTORY\r", hold=60000, gap=8000)
+        cls.m.run(16_000_000)
+
+    def test_directory_lists_the_real_waterloo_disk(self):
+        text = self.m.screen_text()
+        # the genuine disk title and its one genuine file
+        self.assertIn("LANGUAGES/1 OF 3", text)
+        self.assertIn("LOADER", text)
+        self.assertIn("READY.", text)
+        # the transaction ran over the bus: full DIRECTORY talk cycles
+        self.assertIn("TALK 8", self.dev.log)
+        self.assertTrue(any(e.startswith("SPEC") for e in self.dev.log))
+        # the genuine one-file '
+    unittest.main()
+ stream: title line + LOADER line +
+        # blocks-free = 94 bytes on the real disk [C, empirical]
+        self.assertEqual(self.dev.tx_count, 94)
+        self.assertIn("BLOCKS FREE", text)
+
+
 if __name__ == "__main__":
     unittest.main()
