@@ -2,6 +2,20 @@
 
 import os
 
+# Video frame length in CPU cycles for boards without a CRTC (2001/3032):
+# 1 MHz CPU clock / 60 Hz NTSC vertical refresh.
+DEFAULT_FRAME_CYCLES = 16667
+
+
+def frame_cycles(bus):
+    """Cycles per video frame: the CRTC program when there is one."""
+    crtc = getattr(bus, "crtc", None)
+    if crtc is not None and hasattr(crtc, "frame_cycles"):
+        n = crtc.frame_cycles()
+        if n:
+            return n
+    return DEFAULT_FRAME_CYCLES
+
 
 class Machine2001:
     def __init__(self, bus):
@@ -12,16 +26,22 @@ class Machine2001:
         self.steps = 0
         bus.sync = 1
         bus.pia1.cb1_w(1)
+        # the sync line toggles every half frame, timed by bus cycles
+        self._next_sync = bus.cycles + frame_cycles(bus) // 2
 
     def step(self):
         cyc = self.cpu.step()
         if not cyc:
             cyc = 2
         self.bus.tick(cyc)
-        # video sync toggle (60Hz) -> PIA1 CB1 interrupt source
-        if self.steps % 2000 == 1999:
+        # video sync toggle -> PIA1 CB1 interrupt source.  Timed in bus
+        # cycles (not instructions) so the jiffy clock runs at the real
+        # frame rate: 60 Hz on the 2001/3032, the CRTC program's rate on
+        # the 4032/8032.
+        if self.bus.cycles >= self._next_sync:
             self.bus.sync ^= 1
             self.bus.pia1.cb1_w(self.bus.sync)
+            self._next_sync += frame_cycles(self.bus) // 2
         # interrupt lines: PIA1 (CB1/CB2/CA1/CA2) or VIA. No step-count gate:
         # the corrected PIA law only asserts IRQ when a flag AND its enable
         # bit are set, so the ROM itself gates when interrupts start flowing.

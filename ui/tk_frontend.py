@@ -20,6 +20,7 @@ one-shot classification readout.
 
 import os
 import sys
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
@@ -27,6 +28,7 @@ if ROOT not in sys.path:
 
 from ui.controller import RUNGS, verify_roms, PetController, RomGateError
 from ui.keysyms import build_keysym_table
+from pet.machine import frame_cycles
 
 
 def tkinter_available():
@@ -58,15 +60,19 @@ class PetGui:
     """Main window: PET screen text + keyboard event forwarding.
 
     The frame scheduler cadence: the Tk after-loop ticks at ~30Hz and
-    runs FRAMES_PER_TICK scheduler frames per tick, so machine time
-    advances at FRAMES_PER_TICK * 2000 steps per 33ms.  A keypress is
-    held for HOLD_FRAMES frames (the ROM editor scan needs the key
-    down across its scan cycles [C, machine.type_text law]).
+    each tick runs as many scheduler frames (video-sync half-periods,
+    see ui/controller.py) as wall-clock time says are due, so the
+    machine runs at its real speed.  If the host cannot keep up, a tick
+    runs at most MAX_FRAMES_PER_TICK frames and the emulation slows
+    down instead of starving the Tk event loop.  A keypress is held
+    down for at least HOLD_FRAMES frames (the ROM editor scan needs the
+    key down across its scan cycles [C, machine.type_text law]), and
+    released once the KeyRelease event has also arrived.
     """
 
     TICK_MS = 33
-    FRAMES_PER_TICK = 25      # 50k steps per tick ≈ real-time-ish
-    HOLD_FRAMES = 30          # 60k steps held, like type_text(hold=60000)
+    MAX_FRAMES_PER_TICK = 8   # catch-up cap (~67ms of machine time)
+    HOLD_FRAMES = 25          # ~208k cycles, like type_text(hold=60000)
 
     def __init__(self, rung="2001", roms_dir=None, controller=None,
                  boot_frames=12000):
@@ -77,7 +83,9 @@ class PetGui:
         self.controller = controller
         self.boot_frames = boot_frames
         self.keysym_table = build_keysym_table(rung)
-        self._held = {}                  # keysym -> (shift_r, shift_c, r, c)
+        self._held = {}                  # keysym -> (shift_r, shift_c, r, c, frame)
+        self._released = set()           # keysyms whose KeyRelease arrived
+        self._last_tick = None
         try:
             import tkinter as tk
         except Exception as e:
@@ -162,33 +170,54 @@ class PetGui:
         if pos is None:
             return
         row, col, needs_shift = pos
+        frame = self.controller.frame
+        self._released.discard(event.keysym)
         if needs_shift:
             # hold L-SHIFT down for the duration of the keypress
             srow, scol = self.keysym_table["Shift_L"][:2]
             self.controller.press(srow, scol)
-            self._held[event.keysym] = (srow, scol, row, col)
+            self._held[event.keysym] = (srow, scol, row, col, frame)
         else:
-            self._held[event.keysym] = (None, None, row, col)
+            self._held[event.keysym] = (None, None, row, col, frame)
         self.controller.press(row, col)
 
     def _on_keyrelease(self, event):
-        held = self._held.pop(event.keysym, None)
-        if held is None:
-            return
-        srow, scol, row, col = held
-        self.controller.release(row, col)
-        if srow is not None:
-            self.controller.release(srow, scol)
+        # the matrix release happens in _tick, once HOLD_FRAMES elapsed
+        if event.keysym in self._held:
+            self._released.add(event.keysym)
+
+    def _release_due_keys(self):
+        now = self.controller.frame
+        for keysym in list(self._released):
+            held = self._held.get(keysym)
+            if held is None:
+                self._released.discard(keysym)
+                continue
+            srow, scol, row, col, frame = held
+            if now - frame < self.HOLD_FRAMES:
+                continue
+            del self._held[keysym]
+            self._released.discard(keysym)
+            self.controller.release(row, col)
+            if srow is not None:
+                self.controller.release(srow, scol)
 
     # -- scheduler + screen --------------------------------------------------
+    def _frames_due(self):
+        """Frames owed since the last tick, from wall-clock time."""
+        now = time.monotonic()
+        last, self._last_tick = self._last_tick, now
+        if last is None:
+            return 1
+        m = self.controller.machine
+        bus = getattr(m.bus, "b", m.bus)            # SuperPET wraps the 8032 bus
+        frame_s = frame_cycles(bus) / 2 / 1_000_000  # one sync toggle at 1 MHz
+        due = int(round((now - last) / frame_s))
+        return max(1, min(due, self.MAX_FRAMES_PER_TICK))
+
     def _tick(self):
-        self.controller.run_frames(self.FRAMES_PER_TICK, record=False)
-        # release keys held long enough (HOLD_FRAMES worth of machine
-        # frames at FRAMES_PER_TICK per tick)
-        if self._held and self.controller.frame % (
-                self.HOLD_FRAMES // self.FRAMES_PER_TICK or 1) == 0:
-            for keysym in list(self._held):
-                self._on_keyrelease(keysym)
+        self.controller.run_frames(self._frames_due(), record=False)
+        self._release_due_keys()
         self._refresh()
         self.root.after(self.TICK_MS, self._tick)
 

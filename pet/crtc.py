@@ -117,3 +117,18 @@ class CRTC6545:
     def display_bytes(self):
         """Bytes of screen RAM the display window covers."""
         return self.display_columns * self.rows
+
+    def frame_cycles(self):
+        """CPU cycles per video frame as programmed, or 0 if unprogrammed.
+
+        One CRTC character clock is one 1 MHz CPU cycle on both PET boards
+        (the 8032 doubles the pixel clock, not CCLK).  Frame length is
+        (R0+1) character clocks per scanline x ((R4+1) x (R9+1) + R5)
+        scanlines.  The captured power-up programs give 20000 (4032) and
+        20032 (8032) cycles: the 50 Hz editors' ~50 Hz frame rate.
+        """
+        r = self.regs
+        if not r[0] or not r[4]:
+            return 0
+        lines = (r[4] + 1) * ((r[9] & 0x1F) + 1) + (r[5] & 0x1F)
+        return (r[0] + 1) * lines

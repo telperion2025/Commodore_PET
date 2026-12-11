@@ -263,11 +263,8 @@ class CPU6502:
         self._crossed = False
         op = self._fetch()
         # dispatch
-        fn = self._table.get(op)
-        if fn is None:
-            # treat as NOP
-            return 2
-        return fn(self)
+        # the table covers all 256 opcodes (documented, illegal, KIL)
+        return self._table[op](self)
 
     def _interrupt(self, nmi):
         # push PC and P
@@ -773,6 +770,9 @@ class CPU6502:
         # --- NOP ---
         def nop(s): pass
         add(0xEA, 2, nop)
+        # illegal 1-byte implied NOPs (NMOS): 2 cycles, no operand
+        for code in (0x1A, 0x3A, 0x5A, 0x7A, 0xDA, 0xFA):
+            add(code, 2, nop)
 
         # --- BRK ---
         def brk(s):

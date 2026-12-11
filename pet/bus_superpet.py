@@ -240,6 +240,9 @@ class BusSuperpet6502View:
         self._bus.b.write(addr, value)
 
 
+from pet.machine import frame_cycles
+
+
 class MachineSuperpet:
     """SuperPET with CPU switching (m94).  Waterloo ROM boots from the
     6809 reset vector ($FFFE -> $FF00) and prints its menu to the shared
@@ -260,6 +263,7 @@ class MachineSuperpet:
         b.sync = 1
         if hasattr(b.pia1, "cb1_w"):
             b.pia1.cb1_w(1)
+        self._next_sync = b.cycles + frame_cycles(b) // 2
 
     def _ensure_6502(self):
         """Create the 6502 (with its stock-8032 bus view) on demand."""
@@ -281,8 +285,9 @@ class MachineSuperpet:
         self._switch_to(want)
         cpu = self.active_cpu
         if cpu is self.cpu:
+            before = cpu.cycles
             cpu.step()
-            cycles = 2
+            cycles = (cpu.cycles - before) or 1
         else:
             cycles = cpu.step()
             if not cycles:
@@ -291,10 +296,11 @@ class MachineSuperpet:
         b.tick(cycles)
         # video sync toggle (60Hz cadence, same law as Machine2001): the
         # Waterloo monitor's idle loop SYNCs waiting for this interrupt
-        if self.steps % 1000 == 999:
+        if b.cycles >= self._next_sync:
             b.sync ^= 1
             if hasattr(b.pia1, "cb1_w"):
                 b.pia1.cb1_w(b.sync)
+            self._next_sync += frame_cycles(b) // 2
         # PET IRQ line reaches both CPUs; only the active one samples it
         pia_irq = b.pia1.irq() if hasattr(b.pia1, "irq") else False
         cpu.irq_line = pia_irq or b.via.irq()

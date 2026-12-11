@@ -117,9 +117,11 @@ class TestFrameScheduler(unittest.TestCase):
         self.assertIn("READY.", text)
 
     def test_boot_frame_count_matches_machine_law(self):
-        # 2001 boots in ~108k steps = ~54 scheduler frames [C, empirical]
+        # 2001 boots in ~107k steps = ~46 scheduler frames (sync toggles
+        # every 8333 cycles) [C, empirical]; every step is in the ledger
         self.assertLessEqual(self.c.frame, 200)
-        self.assertEqual(self.c.machine.steps, self.c.frame * 2000)
+        self.assertEqual(self.c.machine.steps,
+                         sum(e["steps"] for e in self.c.ledger))
 
     def test_ledger_records_every_frame(self):
         n = len(self.c.ledger)
@@ -127,7 +129,9 @@ class TestFrameScheduler(unittest.TestCase):
         self.c.run_frames(3)
         self.assertEqual(len(self.c.ledger), n + 3)
         for i, e in enumerate(self.c.ledger[n:]):
-            self.assertEqual(e["steps"], 2000)
+            # one frame = one sync toggle = 8333 cycles at ~3.5 cyc/step
+            self.assertGreater(e["steps"], 1000)
+            self.assertLess(e["steps"], 8333)
             self.assertEqual(e["frame"], base + i + 1)
 
     def test_interrupt_cadence_on_idle_ready_machine(self):

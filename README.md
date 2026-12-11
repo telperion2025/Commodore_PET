@@ -12,21 +12,32 @@ Written in Python (stdlib-only core, headless conformance mode, Tkinter frontend
 
 ## Status
 
-The S0-S7 stages are broken into 96 milestones in `docs/pet/milestones.md`; the highlights:
+All 96 milestones of the S0-S7 ladder in `docs/pet/milestones.md` are ticked:
 
 | Stage | Scope | State |
 |---|---|---|
 | Spec | Design specification | ✅ `docs/pet/design-spec.md` |
-| S0 | Curation of reference material | ✅ `resources/pet.md`; port tables / key matrices / CRTC defaults still open (milestones 5-9) |
-| S1 | 6502 core + real-ROM boot | ✅ 2001 / 3032 / 4032 / 8032 all reach `READY.` (roms/ supplied locally, see docs/pet/rom-manifest.md) |
-| S2 | Keyboard + ROM editor | ⚠️ key matrices + `type_text` proven on the SuperPET's real PIA scan; 6502-side acceptances (`PRINT 9`, `10 PRINT "HELLO"`/RUN) open |
-| S3 | Cassette | ❌ stub only; empirical pulse capture not started |
-| S6 | IEEE-488 disk | ✅ virtual device 8 with the full handshake decoded from the Waterloo ROM (`pet/ieee488.py`), verified end-to-end with a synthetic file; ✅ D64 container parser (`pet/d64.py`); open: D80 parser, real Waterloo image served, post-load file law, language boots |
-| S7 | Frontend + polish | ⚠️ Tkinter skeleton only |
-| Rung D | PET 8096 expansion board (64K, $FFF0 control register) | ✅ bus law + boot verified (tests/test_8096.py) |
-| Rung E | SuperPET / MMF 9000 (6809 + Waterloo ROMs) | ✅ from-scratch MC6809 core (`pet6809/`) + 6809-space bus (`pet/bus_superpet.py`); Waterloo microMonitor ROMs boot to the "Waterloo microSystems / Select :" menu, and commands typed through the real PIA keyboard scan are echoed and dispatched (`Loading 'disk/1. ...'` → `Program not found` on the diskless machine) (`tests/test_superpet.py`, ROMs supplied locally). Open: 6702 dongle law, $EFF8 CPU switching (both parked on evidence), banked-RAM exercise |
+| S0 | Curation of reference material | ✅ `resources/pet.md`, port tables, keyboard matrices, CRTC defaults, cassette and D80 laws |
+| S1 | 6502 core + real-ROM boot | ✅ Dormann functional suite + cycle suite; 2001 / 3032 / 4032 / 8032 reach `READY.` |
+| S2 | Keyboard + ROM editor | ✅ chiclet / graphics / business matrices, ghost keys, `type_text`; `PRINT 9` and `10 PRINT "HELLO"`/`RUN` on 2001, 3032, 4032, 8032 |
+| S3 | Cassette | ✅ pulse law captured from the ROM writer; SAVE / LOAD / VERIFY round trips; golden tape in `tests/golden/` |
+| S4-S5 | Rung B (4032) / Rung C (8032) | ✅ BASIC 4 boot, CRTC 6545 register model, 80-column screen |
+| S6 | IEEE-488 disk | ✅ virtual device 8 (full handshake), D64 + D80 read/write, genuine Waterloo disks served |
+| S7 | Frontend + polish | ✅ headless controller, Tkinter GUI (ROM picker with md5 gate, tape deck, monitor, screenshots, snapshots) |
+| Rung D | PET 8096 (64K, $FFF0 control register) | ✅ banking + peek-through verified |
+| Rung E | SuperPET / MMF 9000 | ✅ MC6809 core, Waterloo microMonitor, 6702 dongle, $EFF8 CPU switching, microBASIC and microAPL boot from disk |
 
-Acceptance target for S1: real ROM cold-boots to `*** COMMODORE BASIC ***` / `READY.` and `PRINT 9` answers ` 9` (typing half pending S2).
+Open: D82 / D90 containers (no real images to verify against).
+
+**ROMs in the repository:** the PET 2001 (BASIC 1) and SuperPET Waterloo sets are
+committed under `roms/`. The 3032 / 4032 / 8032 / 8096 sets (BASIC 2 / 4) are
+not; place them in `roms/` (names and md5s in `docs/pet/rom-manifest.md`) to run
+those rungs. Their tests skip cleanly when the files are absent.
+
+**Timing:** video sync (the PIA1 CB1 interrupt) is timed in CPU cycles at
+1 MHz: 60 Hz on the 2001/3032, and the frame length programmed into the CRTC on
+the 4032/8032 (50 Hz with the committed 50 Hz editors). The GUI paces itself to
+wall-clock time.
 
 ## Layout
 
@@ -36,7 +47,8 @@ docs/pet/milestones.md    # the 96-milestone breakdown of S0-S7
 resources/pet.md          # curated manuals / ROMs / disassemblies / disk-image references
 pet6502/                   # from-scratch MOS 6502 core (bus-agnostic)
 pet6809/                   # from-scratch MC6809 core (SuperPET Rung E)
-pet/                       # buses, I/O chips, IEEE-488 virtual drive, D64 reader
+pet/                       # buses, I/O chips, CRTC, cassette, IEEE-488 drive, D64/D80
+ui/                        # headless controller + Tkinter frontend
 roms/                      # committed development ROMs (see ROM policy)
 ```
 
@@ -48,12 +60,11 @@ roms/                      # committed development ROMs (see ROM policy)
 
 ROM and disk images follow the policy in the "ROM and disk-image policy" section below (development use; fingerprints in `docs/pet/rom-manifest.md`). Manuals and books remain link-referenced only.
 
-## Implementation status
+## Running
 
-- S1 (PET 2001): 6502 core + bus + boot to `*** COMMODORE BASIC ***` / `READY.` (verified headless). Code in `pet/`, `pet6502/`.
-- Rung E (SuperPET): 6809 core + bus + Waterloo microMonitor boot + keyboard command dispatch; IEEE-488 virtual drive with full handshake; D64 container reader.
-- Run: `python3 run_headless.py` (PET 2001 ROM set is in `roms/`; other models' ROMs per `docs/pet/rom-manifest.md`)
-- Tests: `python3 -m unittest discover -s tests`
+- Headless: `python3 run_headless.py` boots the PET 2001 and prints the screen.
+- GUI: `python3 -m ui.tk_frontend [rung] [--roms DIR]` (no rung opens the ROM picker).
+- Tests: `python3 -m unittest discover -s tests` (about 8 minutes in pure Python).
 
 ## ROM and disk-image policy
 

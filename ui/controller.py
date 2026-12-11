@@ -7,12 +7,14 @@ every capability it exposes (ROM gate, frame scheduler, interrupt
 cadence ledger, typing, screen reads, run-until) is exercisable from
 unittest, which is exactly how the milestone-77+ GUI is tested.
 
-Frame scheduler law [C, empirical]: Machine2001.step() toggles the
-video-sync line (PIA1 CB1, the 2001's only interrupt source) every
-2000 steps and re-evaluates the IRQ line each step (machine.py).  The
-controller adopts that same 2000-step period as its scheduling quantum
-("frame"); it drives the machine through machine.step() itself so the
-cadence the ledger records is the machine's own law, unchanged.
+Frame scheduler law: the machine toggles the video-sync line (PIA1
+CB1, the interrupt source on every PET) once per half video frame,
+timed in bus cycles (machine.py: 8333 cycles on the 2001/3032 at
+60 Hz; the CRTC program's half-frame on the 4032/8032, ~10000 cycles
+at 50 Hz).  The controller adopts one sync toggle as its scheduling
+quantum ("frame") and drives the machine through machine.step()
+itself, so the frames it counts are the machine's own video timing.
+The number of steps in a frame varies with the instruction mix.
 
 Interrupt cadence ledger: while a frame runs, the controller tallies
 the number of steps on which the CPU IRQ line was asserted
@@ -20,9 +22,9 @@ the number of steps on which the CPU IRQ line was asserted
 the per-frame tallies into the empirical cadence record (frames with
 IRQ activity, mean IRQ-active steps per such frame), which is the
 evidence the monitor window (milestone 80) classifies idle loops
-against.  Observed on the booted 2001 at READY [C, 2026-12-08]: the
-ledger alternates 1/25 IRQ-active steps per frame (a period-2 pattern,
-the ROM's own jiffy loop), and every boot frame carries IRQ activity.
+against.  At READY the IRQ is taken on the sync edge the ROM enables,
+i.e. once per video frame, so idle frames alternate between an
+IRQ-active and an IRQ-free tally.
 
 md5 gate: ROM_MD5 is the fingerprint record from docs/pet/rom-manifest.md
 [S, recorded 2026-11-28/29].  verify_roms() checks the files a rung
@@ -212,9 +214,10 @@ def _build(rung, roms_dir):
                 raise RomGateError("4032 ROMs not present in %s" % roms_dir)
             img, char = res
             return Machine(Bus40xx(img, char, screen_bytes=1024, ram_size=32768))
-        img, char = rom_loader.load_pet8032_roms(roms_dir)
-        if img is None:
+        res = rom_loader.load_pet8032_roms(roms_dir)
+        if res is None:
             raise RomGateError("%s ROMs not present in %s" % (rung, roms_dir))
+        img, char = res
         if rung == "8032":
             from pet.bus_40xx import Bus40xx
             return Machine(Bus40xx(img, char, screen_bytes=2048, ram_size=32768))
@@ -238,8 +241,8 @@ class PetController:
     monitor (m80), screenshots (m81) and snapshots (m82) all sit on
     THIS api, never on the machine internals."""
 
-    # Frame quantum = the machine's own video-sync toggle period
-    # (machine.py: sync ^= 1 every 2000 steps) [C].
+    # Fallback frame quantum (steps) for a machine without cycle-timed
+    # sync; every machine in the ladder has one (machine._next_sync).
     FRAME_STEPS = 2000
 
     def __init__(self, rung, roms_dir="roms", verify=True):
@@ -268,20 +271,30 @@ class PetController:
         per frame.  Driving the machine through machine.step() (not
         machine.run) is what lets the ledger observe the IRQ line."""
         m = self.machine
-        cpu = m.cpu
         for _ in range(n):
             irq_steps = 0
-            for _i in range(self.FRAME_STEPS):
-                m.step()
-                if getattr(cpu, "irq_line", False):
-                    irq_steps += 1
+            steps = 0
+            if hasattr(m, "_next_sync"):
+                # one frame = run until the machine toggles video sync
+                target = m._next_sync
+                while m._next_sync == target:
+                    m.step()
+                    steps += 1
+                    if getattr(m.cpu, "irq_line", False):
+                        irq_steps += 1
+            else:
+                for _i in range(self.FRAME_STEPS):
+                    m.step()
+                    steps += 1
+                    if getattr(m.cpu, "irq_line", False):
+                        irq_steps += 1
             if (self.tape_latches is not None and not self.tape_played):
                 self._check_autoplay()
             self.frame += 1
             if record:
                 self.ledger.append({
                     "frame": self.frame,
-                    "steps": self.FRAME_STEPS,
+                    "steps": steps,
                     "irq_steps": irq_steps,
                 })
 

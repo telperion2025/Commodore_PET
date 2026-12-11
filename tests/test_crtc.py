@@ -197,9 +197,10 @@ class TestBootClearResidue(unittest.TestCase):
         from pet.rom_loader import load_pet8032_roms
         from pet.bus_40xx import Bus40xx
         from pet.machine import Machine
-        img, char = load_pet8032_roms(ROMS)
-        if img is None:
+        res = load_pet8032_roms(ROMS)
+        if res is None:
             raise unittest.SkipTest("8032 ROMs not present")
+        img, char = res
         cls.bus = Bus40xx(img, char, screen_bytes=2048, ram_size=32768)
         for i in range(len(cls.bus.screen)):
             cls.bus.screen[i] = cls.DIRT

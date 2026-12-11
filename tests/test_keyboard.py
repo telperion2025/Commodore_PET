@@ -215,6 +215,22 @@ def _roms_4032_available():
         return False
 
 
+def _roms_8032_available():
+    from pet.rom_loader import load_pet8032_roms
+    try:
+        return load_pet8032_roms(ROMS) is not None
+    except Exception:
+        return False
+
+
+def _roms_3032_available():
+    from pet.rom_loader import load_pet3032_roms
+    try:
+        return load_pet3032_roms(ROMS) is not None
+    except Exception:
+        return False
+
+
 class Test4032MatrixStructure(unittest.TestCase):
     """Milestone 47 (static): the 4032 graphics-keyboard matrix."""
 
@@ -340,6 +356,7 @@ class Test4032KeyboardEmpirical(unittest.TestCase):
         self.assertIn("READY.", text)
 
 
+@unittest.skipUnless(_roms_4032_available(), "4032 ROMs not present in roms/")
 class Test4032BASICAcceptance(unittest.TestCase):
     """Milestone 49: PRINT 9 and 10 PRINT"HELLO"/RUN acceptance on the
     real BASIC 4 interpreter (S4 on Rung B) [C]."""
@@ -416,6 +433,7 @@ class Test8032MatrixStructure(unittest.TestCase):
             self.assertIn(ch, SHIFTED_8032, ch)
 
 
+@unittest.skipUnless(_roms_8032_available(), "8032 ROMs not present in roms/")
 class Test8032KeyboardEmpirical(unittest.TestCase):
     """Milestone 27: the business matrix verified on the booted 8032
     (editor edit-4-80-b-50Hz.901474-04) — hold positions, read echoes."""
@@ -523,6 +541,7 @@ class Test8032KeyboardEmpirical(unittest.TestCase):
         self.assertIn("READY.", text)
 
 
+@unittest.skipUnless(_roms_8032_available(), "8032 ROMs not present in roms/")
 class Test8032BASICAcceptance(unittest.TestCase):
     """Milestone 33: the same S4 acceptance gate as milestone 49,
     run on the 8032 (BASIC 4, business keyboard, 80-col editor) [C]."""
@@ -559,6 +578,7 @@ class Test8032BASICAcceptance(unittest.TestCase):
         self.assertIn("READY.", self.text_after_print)
 
 
+@unittest.skipUnless(_roms_3032_available(), "3032 ROMs not present in roms/")
 class Test3032BASICAcceptance(unittest.TestCase):
     """Milestone 32: the same S4 acceptance gate (milestone 49/33) run
     on the 3032 — BASIC 2, no CRTC, 32K, the edit-2-n.901447-24 editor
@@ -603,6 +623,7 @@ class Test3032BASICAcceptance(unittest.TestCase):
         self.assertIn("READY.", self.text_after_print)
 
 
+@unittest.skipUnless(_roms_8032_available(), "8032 ROMs not present in roms/")
 class Test8032KeyboardAcceptance(unittest.TestCase):
     """Milestone 56: business-keyboard acceptance on the 8032 [C].
 

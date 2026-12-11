@@ -133,6 +133,8 @@ PET8032_CHIPS = [
 
 
 def load_pet8032_roms(roms_dir):
+    """BASIC 4 / 80-column image.  Returns (image, char_rom) or None when
+    any chip is absent (same contract as the other loaders)."""
     img = bytearray([0xFF]) * 0x7000
     # BASIC 4 chips
     mapping = [
@@ -142,12 +144,13 @@ def load_pet8032_roms(roms_dir):
     ]
     for fname, off in mapping:
         path = os.path.join(roms_dir, fname)
-        if os.path.exists(path):
-            with open(path, "rb") as f:
-                data = f.read()
-            for i, b in enumerate(data):
-                if off + i < len(img):
-                    img[off + i] = b
+        if not os.path.exists(path):
+            return None
+        with open(path, "rb") as f:
+            data = f.read()
+        for i, b in enumerate(data):
+            if off + i < len(img):
+                img[off + i] = b
     # editor at $E000 (accept the dated/archived filename variants)
     for cand in ["edit-4-80-b-50Hz.901474-04.bin", "edit-4-80-b-50Hz.901474-04-0283.bin",
                  "edit-4-80-b-50Hz.901474-04-3681.bin", "edit-4-80-b-50Hz.901474-04_alt.bin",
@@ -159,13 +162,16 @@ def load_pet8032_roms(roms_dir):
             for i, b in enumerate(data):
                 img[0x5000 + i] = b
             break
+    else:
+        return None
     # kernal at $F000
     kp = os.path.join(roms_dir, "kernal-4.901465-22.bin")
-    if os.path.exists(kp):
-        with open(kp, "rb") as f:
-            data = f.read()
-        for i, b in enumerate(data):
-            img[0x6000 + i] = b
+    if not os.path.exists(kp):
+        return None
+    with open(kp, "rb") as f:
+        data = f.read()
+    for i, b in enumerate(data):
+        img[0x6000 + i] = b
     char_path = os.path.join(roms_dir, "characters-2.901447-10.bin")
     if not os.path.exists(char_path):
         return None
