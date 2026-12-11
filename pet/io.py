@@ -110,6 +110,7 @@ class VIA:
         self.t2l = 0
         self.t2_active = False
         self.acr = 0
+        self.pcr = 0      # peripheral control (CA2 high = PET lowercase set)
         self.ifr = 0
         self.ier = 0
 
@@ -142,6 +143,8 @@ class VIA:
             return (self.t2c >> 8) & 0xFF
         if reg == 11:
             return self.acr
+        if reg == 12:
+            return self.pcr
         if reg == 13:
             return self.ifr
         if reg == 14:
@@ -180,6 +183,8 @@ class VIA:
                 self.ifr &= ~0x20
         elif reg == 11:
             self.acr = val
+        elif reg == 12:
+            self.pcr = val
         elif reg == 13:
             self.ifr &= ~val
         elif reg == 14:

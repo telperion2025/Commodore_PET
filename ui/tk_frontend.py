@@ -29,6 +29,7 @@ if ROOT not in sys.path:
 from ui.controller import RUNGS, verify_roms, PetController, RomGateError
 from ui.keysyms import build_keysym_table
 from pet.machine import frame_cycles
+from ui import screen_render
 
 
 def tkinter_available():
@@ -88,6 +89,12 @@ class PetGui:
         self._pending_press = []         # key-downs deferred behind SHIFT
         self._pending_shift_up = []      # SHIFT-ups deferred behind the key
         self._last_tick = None
+        self._palette = screen_render.palette_for(rung)
+        self._screen = screen_render.ScreenDiff()
+        self._layout_cols = None
+        self._glyphs = {}
+        self._cells = []
+        self._zoom = (2, 2)
         try:
             import tkinter as tk
         except Exception as e:
@@ -210,14 +217,53 @@ class PetGui:
             tk.Button(bar, text=label, command=cmd).pack(side="left")
         self.status = tk.Label(self.root, text="", anchor="w")
         self.status.pack(fill="x")
-        cols = 80 if self.rung in ("8032", "8096", "superpet") else 40
-        self.text = tk.Text(self.root, width=cols, height=25,
-                            font=("Courier", 12), state="disabled")
-        self.text.pack()
-        self.text.bind("<Key>", self._on_key)
-        self.text.bind("<KeyRelease>", self._on_keyrelease)
+        # bitmap screen: one canvas image item per character cell, each
+        # showing a cached glyph image drawn from the real character ROM
+        self.canvas = tk.Canvas(self.root, highlightthickness=0,
+                                bg=self._palette[1])
+        self.canvas.pack(padx=self.BORDER, pady=self.BORDER)
+        self.root.configure(bg=self._palette[1])
+        self.root.bind("<Key>", self._on_key)
+        self.root.bind("<KeyRelease>", self._on_keyrelease)
+        self.canvas.focus_set()
         self._refresh()
         self._tick()
+
+    # -- bitmap screen ------------------------------------------------------
+    BORDER = 16          # pixels of background around the screen
+    SCALE_Y = 2          # each glyph pixel is drawn 2 high
+
+    def _scale(self, cols):
+        """(x, y) zoom per glyph pixel: 40 columns at 2x2 and 80 columns
+        at 1x2 both give a 640 x 400 screen, like the real 4:3 tube."""
+        return (2 if cols <= 40 else 1), self.SCALE_Y
+
+    def _glyph_image(self, key):
+        """Cached Tk image for (charset, code), zoomed to screen scale."""
+        img = self._glyphs.get(key)
+        if img is None:
+            charset, code = key
+            fg, bg = self._palette
+            rom = screen_render.pet_bus(self.controller.machine).char_rom
+            base = self.tk.PhotoImage(width=screen_render.CELL,
+                                      height=screen_render.CELL)
+            base.put(screen_render.tk_photo_data(
+                screen_render.glyph_rows(rom, charset, code), fg, bg))
+            sx, sy = self._zoom
+            img = base.zoom(sx, sy) if (sx, sy) != (1, 1) else base
+            self._glyphs[key] = img
+        return img
+
+    def _layout(self, cols):
+        """(Re)create the cell grid for a column count."""
+        self.canvas.delete("all")
+        self._zoom = self._scale(cols)
+        sx, sy = self._zoom
+        cw, ch = screen_render.CELL * sx, screen_render.CELL * sy
+        self.canvas.config(width=cols * cw, height=screen_render.ROWS * ch)
+        self._glyphs = {}       # zoom may have changed: rebuild lazily
+        self._cells = [self.canvas.create_image(c * cw, r * ch, anchor="nw")
+                       for r in range(screen_render.ROWS) for c in range(cols)]
 
     # -- keyboard events ---------------------------------------------------
     def _on_key(self, event):
@@ -294,10 +340,13 @@ class PetGui:
         self.root.after(self.TICK_MS, self._tick)
 
     def _refresh(self):
-        self.text.config(state="normal")
-        self.text.delete("1.0", "end")
-        self.text.insert("1.0", self.controller.screen_text())
-        self.text.config(state="disabled")
+        layout, changes = self._screen.update(self.controller.machine)
+        if layout and self._screen.cols != self._layout_cols:
+            self._layout(self._screen.cols)
+            self._layout_cols = self._screen.cols
+        for i, key in changes:
+            self.canvas.itemconfigure(self._cells[i],
+                                      image=self._glyph_image(key))
         msg = getattr(self, "_message", None)
         self.status.config(text=msg or "frame %d" % self.controller.frame)
 

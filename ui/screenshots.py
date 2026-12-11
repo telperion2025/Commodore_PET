@@ -34,9 +34,11 @@ def screen_grid(machine):
 
 
 def _glyph(bus, code):
-    """8 row-bytes of the glyph for a screen code (bit 7 = reverse,
-    applied by the caller's palette swap)."""
-    return bus.char_rom[(code & 0x7F) * 8:(code & 0x7F) * 8 + 8]
+    """8 row-bytes of the glyph for a screen code in the character set
+    the VIA currently selects (bit 7 = reverse, applied by the caller's
+    palette swap).  Same lookup as the GUI (ui/screen_render.py)."""
+    from ui.screen_render import charset_index, glyph_rows
+    return glyph_rows(bus.char_rom, charset_index(bus), code & 0x7F)
 
 
 def render_ppm(machine, path):

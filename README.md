@@ -92,9 +92,13 @@ In the GUI:
   the original file is never overwritten.
 - **Mount tape...**, **Screenshot...**, **Save/Restore state...**
 
-Known limitations: graphics characters show as `·` and reverse video is not
-shown in the GUI's text screen (screenshots render the real character ROM);
-disk drives don't work on the 2001 (BASIC 1), so use Load PRG there; no sound.
+The screen is drawn from the machine's real character ROM: graphics
+characters, reverse video, the blinking cursor and the lowercase set
+(`POKE 59468,14`; the 8032 starts in it) all show as on the real tube,
+in white phosphor on the 2001 and green on the later models.
+
+Known limitations: disk drives don't work on the 2001 (BASIC 1), so use
+Load PRG there; the SuperPET's APL character set is not selectable; no sound.
 
 ## ROM and disk-image policy
 
