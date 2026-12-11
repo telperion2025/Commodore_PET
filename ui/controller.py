@@ -263,6 +263,10 @@ class PetController:
         self.ledger = []                  # interrupt cadence ledger
         self.tape_latches = None          # mounted tape (milestone 79)
         self.tape_played = False
+        self.recorded_tape = []           # every SAVE to tape, as latches
+        self.auto_record = True           # a blank tape is always in the deck
+        self._tape_state = None           # None | "play" | "record"
+        self._auto_rec = False
         self._recording = False
         self.disk_path = None             # mounted D64/D80 image, if any
 
@@ -289,8 +293,8 @@ class PetController:
                     steps += 1
                     if getattr(m.cpu, "irq_line", False):
                         irq_steps += 1
-            if (self.tape_latches is not None and not self.tape_played):
-                self._check_autoplay()
+            if self.frame % 4 == 0 and self._tape_bus() is not None:
+                self._tape_watch()
             self.frame += 1
             if record:
                 self.ledger.append({
@@ -364,17 +368,27 @@ class PetController:
     def unmount_tape(self):
         self.tape_latches = None
         self.tape_played = False
+        if self._tape_state == "play":
+            bus = self._tape_bus()
+            bus._tape = None
+            bus.cassette_sense_1 = False
+            self._tape_state = None
 
     def mount_tape_file(self, path):
-        """Mount a PTAP container file (raw bytes, or base64 text as
-        the golden tapes are stored)."""
+        """Mount a tape image: a VICE .TAP (C64-TAPE-RAW, any platform,
+        rescaled to the PET clock) or a PTAP container (raw bytes, or
+        base64 text as the golden tapes are stored)."""
         import base64
         from pet.cassette import decode_container
+        from pet import tapfile
         with open(path, "rb") as f:
             raw = f.read()
-        if raw[:4] != b"PTAP":
-            raw = base64.b64decode(raw, validate=False)
-        latches = decode_container(raw)
+        if tapfile.is_tap(raw):
+            latches = tapfile.tap_to_latches(raw)
+        else:
+            if raw[:4] != b"PTAP":
+                raw = base64.b64decode(raw, validate=False)
+            latches = decode_container(raw)
         self.mount_tape(latches)
         return latches
 
@@ -400,6 +414,29 @@ class PetController:
         self._pet_bus().ieee = IEEE488Device(drive)
         self.disk_path = path
         return drive.container
+
+    def new_disk(self, kind="d64", name="BLANK", disk_id="01"):
+        """Put a freshly formatted blank D64 (1541, 664 blocks) or D80
+        (8050) in device 8.  It exists only in memory until save_disk."""
+        if self.rung == "2001":
+            raise RuntimeError("disk drives are not supported on the 2001 "
+                               "(BASIC 1) yet; load a .prg instead")
+        from pet.ieee488 import IEEE488Device, VirtualDrive
+        nm = name.upper().encode("ascii", "replace")[:16]
+        did = disk_id.upper().encode("ascii", "replace")[:2].ljust(2, b"0")
+        if kind == "d80":
+            from pet.d80 import D80, blank_d80
+            container = D80(blank_d80(disk_name=nm, disk_id=did))
+        else:
+            from pet.d64 import D64, blank_d64
+            container = D64(blank_d64(disk_name=nm, disk_id=did))
+        drive = VirtualDrive()
+        drive.container = container
+        drive._refresh_from_container()
+        drive.mounted = True
+        self._pet_bus().ieee = IEEE488Device(drive)
+        self.disk_path = None
+        return container
 
     def unmount_disk(self):
         """Detach device 8 (the PET then sees no drive on the bus)."""
@@ -427,8 +464,15 @@ class PetController:
     # [C, read back after typing a program on each rung].
     _BASIC_PTRS = {"basic1": 0x7A, "basic24": 0x28}
 
-    def load_prg(self, source):
-        """Load a .prg (path or bytes: 2-byte load address + data).
+    def t64_entries(self, path):
+        """The programs in a .T64 archive (name, load address, size)."""
+        from pet.t64 import read_t64
+        with open(path, "rb") as f:
+            return read_t64(f.read())
+
+    def load_prg(self, source, t64_index=0):
+        """Load a .prg (path or bytes: 2-byte load address + data), or
+        entry t64_index of a .T64 archive.
 
         A BASIC program (load address $0401, or $0801 from a C64) is placed
         at the start of BASIC, its line links are rebuilt and BASIC's end
@@ -443,6 +487,12 @@ class PetController:
         else:
             with open(source, "rb") as f:
                 raw = f.read()
+        from pet.t64 import is_t64, read_t64
+        if is_t64(raw):
+            entries = read_t64(raw)
+            if not entries:
+                raise ValueError("the T64 archive holds no files")
+            raw = entries[t64_index].prg()
         if len(raw) < 3:
             raise ValueError("PRG file too short")
         load = raw[0] | (raw[1] << 8)
@@ -483,10 +533,16 @@ class PetController:
         return p + 2
 
     def save_tape_file(self, latches, path):
-        """Write a captured latch stream as a PTAP container (raw)."""
-        from pet.cassette import encode_container
+        """Write a latch stream as a tape image: VICE .TAP when the path
+        ends in .tap, otherwise a PTAP container (raw)."""
+        if path.lower().endswith(".tap"):
+            from pet.tapfile import latches_to_tap
+            data = latches_to_tap(latches)
+        else:
+            from pet.cassette import encode_container
+            data = encode_container(latches)
         with open(path, "wb") as f:
-            f.write(encode_container(latches))
+            f.write(data)
 
     def ready_prompt(self):
         """True when the screen's last non-empty line is the READY.
@@ -507,15 +563,77 @@ class PetController:
                                max_frames=max_frames)
         return self.screen_text() if fired else None
 
-    def _check_autoplay(self):
-        """Called once per frame by run_frames: attach the mounted tape
-        at loader entry (the PRESS PLAY prompt)."""
-        if (self.tape_latches is not None and not self.tape_played):
-            if "PRESS PLAY ON TAPE" in self.machine.screen_text():
-                bus = self._tape_bus()
+    # -- tape deck --------------------------------------------------------
+    # The deck presses PLAY when the ROM asks for it (the ROM waits on the
+    # sense line with its prompt as the last line on screen) and lets go
+    # when the operation ends (READY. or an error).
+    #   "PRESS PLAY ON TAPE #1"          -> play the mounted tape from its
+    #                                        start (LOAD"NAME" finds any file)
+    #   "PRESS PLAY & RECORD ON TAPE #1" -> record the SAVE onto the blank
+    #                                        tape (recorded_tape)
+    PROMPT_PLAY = "PRESS PLAY ON TAPE #1"
+    PROMPT_RECORD = "PRESS PLAY & RECORD ON TAPE #1"
+    TAPE_FILE_GAP = 1_000_000          # cycles of silence between SAVEs
+
+    def _last_line(self):
+        for line in reversed(self.machine.screen_text().splitlines()):
+            if line.strip():
+                return line.strip()
+        return ""
+
+    def _tape_watch(self):
+        """Called every 4th frame by run_frames."""
+        bus = self._tape_bus()
+        state = self._tape_state
+        if state is None:
+            if self.tape_latches is None and not self.auto_record:
+                return
+            last = self._last_line()
+            if last == self.PROMPT_PLAY and self.tape_latches is not None:
                 bus.play_tape(self.tape_latches)
                 bus.cassette_sense_1 = True
                 self.tape_played = True
+                self._tape_state = "play"
+            elif last == self.PROMPT_RECORD and self.auto_record:
+                self._auto_rec = not getattr(self, "_recording", False)
+                if self._auto_rec:
+                    self.record_start()
+                bus.cassette_sense_1 = True
+                self._tape_state = "record"
+            return
+        last = self._last_line()
+        if last != "READY." and not last.startswith("?"):
+            return
+        # operation over: STOP the deck
+        bus.cassette_sense_1 = False
+        if state == "play":
+            bus._tape = None
+        elif self._auto_rec:
+            latches = self.record_stop()
+            if latches:
+                if self.recorded_tape:
+                    from pet.tapfile import silence
+                    self.recorded_tape += silence(self.TAPE_FILE_GAP)
+                self.recorded_tape += latches
+            self._auto_rec = False
+        self._tape_state = None
+
+    def _check_autoplay(self):
+        """Back-compat name: one deck check now."""
+        if self._tape_bus() is not None:
+            self._tape_watch()
+
+    def save_recorded_tape(self, path):
+        """Write everything saved to tape so far: .tap (VICE raw tape,
+        the default) or .ptap (this project's latch container)."""
+        if self._tape_state == "record":
+            self._tape_watch()          # file a SAVE that has just ended
+        if not self.recorded_tape:
+            raise RuntimeError("nothing has been saved to tape yet")
+        self.save_tape_file(self.recorded_tape, path)
+
+    def clear_recorded_tape(self):
+        self.recorded_tape = []
 
     # -- tape record: capture the SAVE latch stream ($E848/$E849 pairs)
     def record_start(self):

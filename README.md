@@ -84,13 +84,24 @@ Install from the clone (`-e`): the emulator finds `roms/` next to its code.
 
 In the GUI:
 
-- **Load PRG...** loads a `.prg` straight into memory. BASIC programs (load
-  address $0401, or $0801 from a C64) are relinked and ready to `RUN`;
+- **Load PRG...** loads a `.prg` straight into memory, or a program from a
+  `.t64` archive (it asks which, when there are several). BASIC programs
+  (load address $0401, or $0801 from a C64) are relinked and ready to `RUN`;
   anything else lands at its own address, to start with `SYS`.
 - **Mount disk...** puts a D64 or D80 image in device 8 (`LOAD"NAME",8`,
-  `DIRECTORY`, `DSAVE`). Changes stay in memory until **Save disk...**;
-  the original file is never overwritten.
-- **Mount tape...**, **Screenshot...**, **Save/Restore state...**
+  `DIRECTORY`, `DSAVE`); **New disk...** formats a blank D64 or D80 there.
+  Changes stay in memory until **Save disk...**; the original file is never
+  overwritten.
+- **Mount tape...** puts a tape in the deck: a VICE `.tap` (raw tape, any
+  platform's clock) or a `.ptap`. The deck presses PLAY when the PET asks
+  (`LOAD`, `LOAD"NAME"`, `VERIFY`) and plays the tape from the start, so a
+  named file is found anywhere on it.
+- Every `SAVE` to tape is recorded onto the deck's blank tape;
+  **Save tape...** writes all of them out as one `.tap` (or `.ptap`).
+- **Screenshot...**, **Save/Restore state...**
+
+Keys: Escape is RUN/STOP, Backspace is DEL, the arrow keys are the cursor
+keys, Home is HOME and End is CLR.
 
 The screen is drawn from the machine's real character ROM: graphics
 characters, reverse video, the blinking cursor and the lowercase set

@@ -108,9 +108,52 @@ class PetGui:
         from tkinter import filedialog
         if path is None:
             path = filedialog.askopenfilename(
-                filetypes=[("PTAP tape", "*.ptap"), ("PTAP b64", "*.b64*")])
-        if path:
+                filetypes=[("Tape image", "*.tap *.ptap *.b64*"),
+                           ("All files", "*")])
+        if not path:
+            return
+        try:
             self.controller.mount_tape_file(path)
+        except (OSError, ValueError) as e:
+            self._report("Mount tape failed: %s" % e)
+            return
+        self._report("Tape %s in the deck: LOAD plays it from the start"
+                     % os.path.basename(path))
+
+    def save_tape_file(self, path=None):
+        """Write everything SAVEd to tape so far (the deck records each
+        SAVE onto its blank tape automatically)."""
+        from tkinter import filedialog
+        if not self.controller.recorded_tape:
+            self._report("Nothing saved to tape yet: SAVE\"NAME\" in BASIC "
+                         "first")
+            return
+        if path is None:
+            path = filedialog.asksaveasfilename(
+                defaultextension=".tap",
+                filetypes=[("VICE tape image", "*.tap"),
+                           ("PTAP container", "*.ptap")])
+        if path:
+            self.controller.save_recorded_tape(path)
+            self._report("Tape saved to %s" % os.path.basename(path))
+
+    def new_disk(self, kind=None):
+        """Format a blank disk in device 8 (D64, or D80 when asked)."""
+        if kind is None:
+            from tkinter import messagebox
+            ans = messagebox.askyesnocancel(
+                "New disk", "Format a D64 (1541, 170K)?\n\n"
+                "Yes = D64   No = D80 (8050, 520K)")
+            if ans is None:
+                return
+            kind = "d64" if ans else "d80"
+        try:
+            self.controller.new_disk(kind)
+        except RuntimeError as e:
+            self._report("New disk failed: %s" % e)
+            return
+        self._report("Blank %s in device 8: DSAVE onto it, then Save disk..."
+                     % kind.upper())
 
     def _report(self, msg):
         """Show a one-line message in the status bar (errors included)."""
@@ -118,22 +161,41 @@ class PetGui:
         if getattr(self, "status", None) is not None:
             self.status.config(text=msg)
 
-    def load_prg_file(self, path=None):
+    def load_prg_file(self, path=None, t64_index=None):
         from tkinter import filedialog
         if path is None:
             path = filedialog.askopenfilename(
-                filetypes=[("PET program", "*.prg"), ("All files", "*")])
+                filetypes=[("PET program", "*.prg *.t64"), ("All files", "*")])
         if not path:
             return
         try:
-            start, end = self.controller.load_prg(path)
-        except (OSError, ValueError, RuntimeError) as e:
+            if path.lower().endswith(".t64") and t64_index is None:
+                t64_index = self._pick_t64_entry(path)
+                if t64_index is None:
+                    return
+            start, end = self.controller.load_prg(path, t64_index or 0)
+        except (OSError, ValueError, RuntimeError, IndexError) as e:
             self._report("Load PRG failed: %s" % e)
             return
         kind = "BASIC program: type RUN" if start in (0x0401,) else \
             "machine code: start with SYS %d" % start
         self._report("Loaded %s at $%04X-$%04X (%s)"
                      % (os.path.basename(path), start, end - 1, kind))
+
+    def _pick_t64_entry(self, path):
+        """Index of the program to load from a T64 (asks when it holds
+        more than one)."""
+        entries = self.controller.t64_entries(path)
+        if len(entries) <= 1:
+            return 0
+        from tkinter import simpledialog
+        listing = "\n".join("%d  %s  ($%04X, %d bytes)"
+                            % (i + 1, e.name, e.start, len(e.data))
+                            for i, e in enumerate(entries[:20]))
+        n = simpledialog.askinteger(
+            "T64 archive", "Which program?\n\n" + listing,
+            minvalue=1, maxvalue=len(entries), initialvalue=1)
+        return None if n is None else n - 1
 
     def mount_disk_file(self, path=None):
         from tkinter import filedialog
@@ -210,8 +272,10 @@ class PetGui:
         for label, cmd in (
                 ("Load PRG...", self.load_prg_file),
                 ("Mount disk...", self.mount_disk_file),
+                ("New disk...", self.new_disk),
                 ("Save disk...", self.save_disk_file),
                 ("Mount tape...", self.mount_tape_file),
+                ("Save tape...", self.save_tape_file),
                 ("Screenshot...", self.save_screenshot),
                 ("Save state...", self.save_state),
                 ("Restore state...", self.restore_state)):

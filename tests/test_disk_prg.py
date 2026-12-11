@@ -103,6 +103,8 @@ class TestPrg2001(_PrgTests, unittest.TestCase):
     def test_disk_refused_on_basic1(self):
         with self.assertRaises(RuntimeError):
             self.c.mount_disk("unused.d64")
+        with self.assertRaises(RuntimeError):
+            self.c.new_disk()
 
 
 @unittest.skipUnless(_rung_ok("8032"), "PET 8032 ROMs not present")
@@ -145,6 +147,30 @@ class TestPrgAndDisk8032(_PrgTests, unittest.TestCase):
         # the original image file on disk is untouched
         names_orig = [e.raw_name for e in D64.from_file(path).directory()]
         self.assertNotIn(b"NEW", names_orig)
+
+    def test_new_disk_formats_dsaves_and_reloads(self):
+        from ui.controller import PetController
+        for kind, free in (("d64", "663 BLOCKS FREE."), ("d80", "2051 BLOCKS FREE.")):
+            self.c.new_disk(kind, "MY DISK", "AB")
+            self.c.load_prg(make_prg(0x0401, [(10, PRINT(b"NEW DISK"))]))
+            self.c.type_text('DSAVE"PROG"\r')
+            self.c.run_frames(200)
+            out = os.path.join(tempfile.mkdtemp(), "new." + kind)
+            self.c.save_disk(out)
+            c2 = PetController("8032", roms_dir=ROMS)
+            c2.boot(max_frames=3000)
+            c2.mount_disk(out)
+            c2.type_text("DIRECTORY\r")
+            c2.run_frames(200)
+            listing = [l.strip() for l in _lines(c2)[-4:]]
+            self.assertTrue(listing[0].startswith('0 "MY DISK'), listing)
+            self.assertIn('"PROG"', listing[1])
+            self.assertEqual(listing[2], free)
+            c2.type_text('DLOAD"PROG"\r')
+            c2.run_frames(200)
+            c2.type_text("RUN\r")
+            c2.run_frames(30)
+            self.assertEqual(_lines(c2)[-2:], ["NEW DISK", "READY."])
 
     def test_unmount_and_save_without_disk(self):
         self.c.unmount_disk()
