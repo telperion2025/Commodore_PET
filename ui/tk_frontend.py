@@ -30,6 +30,7 @@ from ui.controller import RUNGS, verify_roms, PetController, RomGateError
 from ui.keysyms import build_keysym_table
 from pet.machine import frame_cycles
 from ui import screen_render
+from ui.keyqueue import KeyQueue
 
 
 def tkinter_available():
@@ -65,15 +66,18 @@ class PetGui:
     see ui/controller.py) as wall-clock time says are due, so the
     machine runs at its real speed.  If the host cannot keep up, a tick
     runs at most MAX_FRAMES_PER_TICK frames and the emulation slows
-    down instead of starving the Tk event loop.  A keypress is held
-    down for at least HOLD_FRAMES frames (the ROM editor scan needs the
-    key down across its scan cycles [C, machine.type_text law]), and
-    released once the KeyRelease event has also arrived.
+    down instead of starving the Tk event loop.  Keystrokes go through a
+    KeyQueue (ui/keyqueue.py), which plays them into the PET matrix one
+    at a time, so fast typing and pastes arrive intact.  The host's
+    modifier keys are not forwarded: the keysym table decides SHIFT.
     """
 
     TICK_MS = 33
     MAX_FRAMES_PER_TICK = 8   # catch-up cap (~67ms of machine time)
-    HOLD_FRAMES = 25          # ~208k cycles, like type_text(hold=60000)
+    # host keys never forwarded to the matrix (SHIFT comes from the table)
+    MODIFIERS = {"Shift_L", "Shift_R", "Control_L", "Control_R", "Alt_L",
+                 "Alt_R", "Meta_L", "Meta_R", "Super_L", "Super_R",
+                 "Caps_Lock", "Option_L", "Option_R"}
 
     def __init__(self, rung="2001", roms_dir=None, controller=None,
                  boot_frames=12000):
@@ -84,10 +88,7 @@ class PetGui:
         self.controller = controller
         self.boot_frames = boot_frames
         self.keysym_table = build_keysym_table(rung)
-        self._held = {}                  # keysym -> (shift_r, shift_c, r, c, frame)
-        self._released = set()           # keysyms whose KeyRelease arrived
-        self._pending_press = []         # key-downs deferred behind SHIFT
-        self._pending_shift_up = []      # SHIFT-ups deferred behind the key
+        self._keys = None                # KeyQueue, made once booted
         self._last_tick = None
         self._palette = screen_render.palette_for(rung)
         self._screen = screen_render.ScreenDiff()
@@ -266,45 +267,24 @@ class PetGui:
                        for r in range(screen_render.ROWS) for c in range(cols)]
 
     # -- keyboard events ---------------------------------------------------
+    def _key_queue(self):
+        if self._keys is None:
+            self._keys = KeyQueue(self.controller,
+                                  self.keysym_table["Shift_L"][:2])
+        return self._keys
+
     def _on_key(self, event):
+        if event.keysym in self.MODIFIERS:
+            return
         pos = self.keysym_table.get(event.keysym)
         if pos is None:
             return
-        row, col, needs_shift = pos
-        frame = self.controller.frame
-        self._released.discard(event.keysym)
-        if needs_shift:
-            # hold L-SHIFT for the whole keypress.  SHIFT goes down now and
-            # the key on the next tick: pressed together, a keyboard scan
-            # already past the SHIFT row would read the key unshifted.
-            srow, scol = self.keysym_table["Shift_L"][:2]
-            self.controller.press(srow, scol)
-            self._held[event.keysym] = (srow, scol, row, col, frame)
-            self._pending_press.append((row, col))
-        else:
-            self._held[event.keysym] = (None, None, row, col, frame)
-            self.controller.press(row, col)
+        self._key_queue().push(*pos)
 
     def _on_keyrelease(self, event):
-        # the matrix release happens in _tick, once HOLD_FRAMES elapsed
-        if event.keysym in self._held:
-            self._released.add(event.keysym)
-
-    def _release_due_keys(self):
-        now = self.controller.frame
-        for keysym in list(self._released):
-            held = self._held.get(keysym)
-            if held is None:
-                self._released.discard(keysym)
-                continue
-            srow, scol, row, col, frame = held
-            if now - frame < self.HOLD_FRAMES:
-                continue
-            del self._held[keysym]
-            self._released.discard(keysym)
-            self.controller.release(row, col)
-            if srow is not None:
-                self._pending_shift_up.append((srow, scol))  # next tick
+        # timing is the queue's job: each key is held for KeyQueue.HOLD
+        # frames however briefly the host key was down
+        pass
 
     # -- scheduler + screen --------------------------------------------------
     def _frames_due(self):
@@ -319,23 +299,11 @@ class PetGui:
         due = int(round((now - last) / frame_s))
         return max(1, min(due, self.MAX_FRAMES_PER_TICK))
 
-    def _apply_pending(self):
-        """Second half of a shifted keypress: key down after SHIFT, SHIFT
-        up after the key (each at least one frame later)."""
-        for row, col in self._pending_press:
-            self.controller.press(row, col)
-        self._pending_press = []
-        still_shifted = {(h[0], h[1]) for h in self._held.values()
-                         if h[0] is not None}
-        for row, col in self._pending_shift_up:
-            if (row, col) not in still_shifted:   # another key still needs it
-                self.controller.release(row, col)
-        self._pending_shift_up = []
-
     def _tick(self):
-        self._apply_pending()
-        self.controller.run_frames(self._frames_due(), record=False)
-        self._release_due_keys()
+        keys = self._key_queue()
+        for _ in range(self._frames_due()):
+            keys.step()
+            self.controller.run_frames(1, record=False)
         self._refresh()
         self.root.after(self.TICK_MS, self._tick)
 
@@ -348,7 +316,7 @@ class PetGui:
             self.canvas.itemconfigure(self._cells[i],
                                       image=self._glyph_image(key))
         msg = getattr(self, "_message", None)
-        self.status.config(text=msg or "frame %d" % self.controller.frame)
+        self.status.config(text=msg or "")
 
     def mainloop(self):
         self.root.mainloop()

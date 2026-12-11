@@ -50,6 +50,32 @@ def _matrix_for(rung):
     raise ValueError("no keyboard matrix for rung %r" % rung)
 
 
+# host keysym -> (PET matrix key name, needs SHIFT)
+SPECIAL_KEYSYMS = {
+    "BackSpace": ("DEL", False),
+    "Delete": ("DEL", False),
+    "Down": ("CRSR_DOWN", False),
+    "Up": ("CRSR_DOWN", True),
+    "Right": ("CRSR_RIGHT", False),
+    "Left": ("CRSR_RIGHT", True),
+    "Home": ("HOME", False),
+    "End": ("HOME", True),          # CLR: clear screen
+    "Escape": ("STOP", False),
+    "Tab": ("TAB", False),          # business keyboard only
+}
+
+
+def _special_positions(rung):
+    from pet.keyboard import MATRIX_2001, MATRIX_4032, MATRIX_8032
+    matrix = {"2001": MATRIX_2001, "3032": MATRIX_4032,
+              "4032": MATRIX_4032}.get(rung, MATRIX_8032)
+    out = {}
+    for pos, name in matrix.items():
+        if name and len(name) > 1 and name not in out:
+            out[name] = pos
+    return out
+
+
 def build_keysym_table(rung):
     """keysym -> (row, col, needs_shift) for one rung."""
     base, shifted, ret_pos, shift_pos = _matrix_for(rung)
@@ -73,6 +99,14 @@ def build_keysym_table(rung):
             name = GLYPH_TO_KEYSYM.get(glyph)
             if name:
                 table[name] = (pos[0], pos[1], True)
+    # Editing and cursor keys, by their matrix names [C, pet/keyboard.py].
+    # The PET has two cursor keys; SHIFT reverses them (up, left), and
+    # SHIFT+HOME is CLR.  Escape is RUN/STOP, as in VICE.
+    names = _special_positions(rung)
+    for keysym, (name, shift) in SPECIAL_KEYSYMS.items():
+        if name in names:
+            r, c = names[name]
+            table[keysym] = (r, c, shift)
     table["Return"] = (ret_pos[0], ret_pos[1], False)
     # L-SHIFT itself, for key-down/key-up parity
     table["Shift_L"] = (shift_pos[0], shift_pos[1], False)
