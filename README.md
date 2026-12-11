@@ -108,8 +108,14 @@ characters, reverse video, the blinking cursor and the lowercase set
 (`POKE 59468,14`; the 8032 starts in it) all show as on the real tube,
 in white phosphor on the 2001 and green on the later models.
 
-Known limitations: disk drives don't work on the 2001 (BASIC 1), so use
-Load PRG there; the SuperPET's APL character set is not selectable; no sound.
+Disk drives don't work on the 2001, as on the real machine: the original
+BASIC 1 ROMs have a bug in their IEEE-488 routines (the UNTALK/UNLISTEN
+code overwrites the device number, so the next TALK addresses device 31),
+and Commodore's answer was the upgrade ROMs. Use the 3032 model for disks
+on a 2001-class PET, or Load PRG on the 2001.
+
+Known limitations: the SuperPET's APL character set is not selectable; no
+sound.
 
 ## ROM and disk-image policy
 

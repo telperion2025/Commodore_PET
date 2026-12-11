@@ -393,6 +393,10 @@ class PetController:
         return latches
 
     # -- disk drive: IEEE-488 device 8 with a mounted D64/D80 image ----------
+    BASIC1_NO_DISK = ("the 2001's original BASIC 1 ROMs cannot use disk "
+                      "drives (a bug in their IEEE-488 routines; Commodore "
+                      "fixed it with upgrade ROMs). Use the 3032 model, "
+                      "which has them, or Load PRG on the 2001")
     def _pet_bus(self):
         """The PET (6502-side) bus: the SuperPET wraps its 8032 bus."""
         bus = self.machine.bus
@@ -403,11 +407,13 @@ class PetController:
         The image is read into memory: writes from the PET (SAVE, DSAVE)
         change that copy only.  save_disk() writes it out."""
         if self.rung == "2001":
-            # BASIC 1's IEEE-488 routines never reach the drive (the kernal
-            # waits at $F199 and no command byte arrives); disk LOAD is
-            # verified on BASIC 2/4 only.  Use load_prg on the 2001.
-            raise RuntimeError("disk drives are not supported on the 2001 "
-                               "(BASIC 1) yet; load a .prg instead")
+            # Authentic: the original BASIC 1 ROMs cannot use disk drives.
+            # Traced 2026-12-11: the UNTALK/UNLISTEN sender ($F17A-$F180)
+            # stores its command byte in $F1, the device-number byte, so
+            # the next TALK goes out as $40|$3F = TALK 31; no drive
+            # answers and the kernal's read loop times out until STOP.
+            # Commodore's fix was the upgrade ROMs: the 3032 rung.
+            raise RuntimeError(self.BASIC1_NO_DISK)
         from pet.ieee488 import IEEE488Device, VirtualDrive
         drive = VirtualDrive()
         drive.mount_image(path)
@@ -419,8 +425,7 @@ class PetController:
         """Put a freshly formatted blank D64 (1541, 664 blocks) or D80
         (8050) in device 8.  It exists only in memory until save_disk."""
         if self.rung == "2001":
-            raise RuntimeError("disk drives are not supported on the 2001 "
-                               "(BASIC 1) yet; load a .prg instead")
+            raise RuntimeError(self.BASIC1_NO_DISK)
         from pet.ieee488 import IEEE488Device, VirtualDrive
         nm = name.upper().encode("ascii", "replace")[:16]
         did = disk_id.upper().encode("ascii", "replace")[:2].ljust(2, b"0")
