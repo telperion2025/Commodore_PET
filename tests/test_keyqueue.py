@@ -110,6 +110,41 @@ class TestKeys8032(_KeysTest, unittest.TestCase):
     rung = "8032"
 
 
+class TestEventTranslation(unittest.TestCase):
+    """PetGui._keysym_for: the typed character wins over the keysym."""
+
+    def _gui(self, rung):
+        from ui.keysyms import build_keysym_table
+        from ui.tk_frontend import PetGui
+        g = PetGui.__new__(PetGui)          # no window needed
+        g.keysym_table = build_keysym_table(rung)
+        return g
+
+    def _ev(self, keysym, char=""):
+        return types.SimpleNamespace(keysym=keysym, char=char)
+
+    def test_char_wins_over_keysym(self):
+        g = self._gui("2001")
+        # a synthetic event: key code 0 ('a') carrying the character '('
+        self.assertEqual(g._keysym_for(self._ev("a", "(")), "parenleft")
+        self.assertEqual(g._keysym_for(self._ev("a", "P")), "P")
+        self.assertEqual(g._keysym_for(self._ev("space", " ")), "space")
+        self.assertEqual(g._keysym_for(self._ev("9", "(")), "parenleft")
+
+    def test_non_printing_keys_use_keysym(self):
+        g = self._gui("2001")
+        self.assertEqual(g._keysym_for(self._ev("Return", "\r")), "Return")
+        self.assertEqual(g._keysym_for(self._ev("BackSpace", "\x08")), "BackSpace")
+        self.assertEqual(g._keysym_for(self._ev("Left", "")), "Left")
+
+    def test_modifiers_and_unmapped_are_dropped(self):
+        g = self._gui("2001")
+        self.assertIsNone(g._keysym_for(self._ev("Shift_L", "")))
+        self.assertIsNone(g._keysym_for(self._ev("Meta_L", "")))
+        self.assertIsNone(g._keysym_for(self._ev("braceleft", "{")))  # no '{' key
+        self.assertIsNone(g._keysym_for(self._ev("F5", "")))
+
+
 class TestQueueTiming(unittest.TestCase):
     def test_one_key_at_a_time_with_shift_around_it(self):
         from ui.keyqueue import KeyQueue

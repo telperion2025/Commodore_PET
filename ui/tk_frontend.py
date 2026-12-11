@@ -27,7 +27,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from ui.controller import RUNGS, verify_roms, PetController, RomGateError
-from ui.keysyms import build_keysym_table
+from ui.keysyms import build_keysym_table, GLYPH_TO_KEYSYM
 from pet.machine import frame_cycles
 from ui import screen_render
 from ui.keyqueue import KeyQueue
@@ -273,13 +273,27 @@ class PetGui:
                                   self.keysym_table["Shift_L"][:2])
         return self._keys
 
-    def _on_key(self, event):
+    def _keysym_for(self, event):
+        """The table key for a host key event.  A printable character
+        (event.char) wins over the keysym: it is what the user typed
+        under their own keyboard layout ('(' for Shift+9 on a US Mac),
+        and synthetic or remapped events can carry a keysym that does
+        not match the character.  Non-printing keys (Return, arrows,
+        BackSpace, Escape) go by keysym."""
         if event.keysym in self.MODIFIERS:
-            return
-        pos = self.keysym_table.get(event.keysym)
-        if pos is None:
-            return
-        self._key_queue().push(*pos)
+            return None
+        ch = getattr(event, "char", "") or ""
+        if len(ch) == 1 and " " <= ch <= "~":
+            name = "space" if ch == " " else GLYPH_TO_KEYSYM.get(ch, ch)
+            if name in self.keysym_table:
+                return name
+            return None          # a character the PET keyboard lacks
+        return event.keysym if event.keysym in self.keysym_table else None
+
+    def _on_key(self, event):
+        name = self._keysym_for(event)
+        if name is not None:
+            self._key_queue().push(*self.keysym_table[name])
 
     def _on_keyrelease(self, event):
         # timing is the queue's job: each key is held for KeyQueue.HOLD
