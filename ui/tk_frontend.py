@@ -85,6 +85,8 @@ class PetGui:
         self.keysym_table = build_keysym_table(rung)
         self._held = {}                  # keysym -> (shift_r, shift_c, r, c, frame)
         self._released = set()           # keysyms whose KeyRelease arrived
+        self._pending_press = []         # key-downs deferred behind SHIFT
+        self._pending_shift_up = []      # SHIFT-ups deferred behind the key
         self._last_tick = None
         try:
             import tkinter as tk
@@ -173,13 +175,16 @@ class PetGui:
         frame = self.controller.frame
         self._released.discard(event.keysym)
         if needs_shift:
-            # hold L-SHIFT down for the duration of the keypress
+            # hold L-SHIFT for the whole keypress.  SHIFT goes down now and
+            # the key on the next tick: pressed together, a keyboard scan
+            # already past the SHIFT row would read the key unshifted.
             srow, scol = self.keysym_table["Shift_L"][:2]
             self.controller.press(srow, scol)
             self._held[event.keysym] = (srow, scol, row, col, frame)
+            self._pending_press.append((row, col))
         else:
             self._held[event.keysym] = (None, None, row, col, frame)
-        self.controller.press(row, col)
+            self.controller.press(row, col)
 
     def _on_keyrelease(self, event):
         # the matrix release happens in _tick, once HOLD_FRAMES elapsed
@@ -200,7 +205,7 @@ class PetGui:
             self._released.discard(keysym)
             self.controller.release(row, col)
             if srow is not None:
-                self.controller.release(srow, scol)
+                self._pending_shift_up.append((srow, scol))  # next tick
 
     # -- scheduler + screen --------------------------------------------------
     def _frames_due(self):
@@ -215,7 +220,21 @@ class PetGui:
         due = int(round((now - last) / frame_s))
         return max(1, min(due, self.MAX_FRAMES_PER_TICK))
 
+    def _apply_pending(self):
+        """Second half of a shifted keypress: key down after SHIFT, SHIFT
+        up after the key (each at least one frame later)."""
+        for row, col in self._pending_press:
+            self.controller.press(row, col)
+        self._pending_press = []
+        still_shifted = {(h[0], h[1]) for h in self._held.values()
+                         if h[0] is not None}
+        for row, col in self._pending_shift_up:
+            if (row, col) not in still_shifted:   # another key still needs it
+                self.controller.release(row, col)
+        self._pending_shift_up = []
+
     def _tick(self):
+        self._apply_pending()
         self.controller.run_frames(self._frames_due(), record=False)
         self._release_due_keys()
         self._refresh()

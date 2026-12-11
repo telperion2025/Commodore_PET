@@ -57,6 +57,12 @@ class Machine2001:
         for _ in range(n):
             self.step()
 
+    def run_cycles(self, n):
+        """Run whole instructions until at least n bus cycles elapse."""
+        end = self.bus.cycles + n
+        while self.bus.cycles < end:
+            self.step()
+
     def press(self, row, col):
         """Hold the matrix key at (row, col) down (bit pulled low)."""
         self.bus.key_rows[row] &= ~(1 << col) & 0xFF
@@ -124,12 +130,17 @@ class Machine2001:
                         pos, shift = spos, self._shift_pos()
             if pos is None:
                 raise ValueError("no matrix position for %r" % ch)
+            # SHIFT goes down a frame before the key and comes up a frame
+            # after it: pressed together, a keyboard scan already past the
+            # SHIFT row would read the key unshifted.
             if shift:
                 self.press(*shift)
+                self.run_cycles(frame_cycles(self.bus))
             self.press(*pos)
             self.run(hold)
             self.release(*pos)
             if shift:
+                self.run_cycles(frame_cycles(self.bus))
                 self.release(*shift)
             self.run(gap)
 

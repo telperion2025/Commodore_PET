@@ -333,6 +333,12 @@ class MachineSuperpet:
         for _ in range(n):
             self.step()
 
+    def run_cycles(self, n):
+        """Run whole instructions until at least n bus cycles elapse."""
+        end = self.bus.b.cycles + n
+        while self.bus.b.cycles < end:
+            self.step()
+
     # ---------------------------------------------------------- keyboard
     def press(self, row, col):
         """Hold the matrix key at (row, col) down (bit pulled low)."""
@@ -351,6 +357,8 @@ class MachineSuperpet:
                 key = ch.lower()
                 row_s, col_s = self.SHIFT
                 self.press(row_s, col_s)
+                # SHIFT leads the key by a frame (see Machine2001.type_text)
+                self.run_cycles(frame_cycles(self.bus.b))
             else:
                 key = ch
             rc = self.KEYMAP.get(key)
@@ -361,6 +369,7 @@ class MachineSuperpet:
             self.run(hold)
             self.release(row, col)
             if ch.isupper():
+                self.run_cycles(frame_cycles(self.bus.b))
                 self.release(row_s, col_s)
             self.run(gap)
 
