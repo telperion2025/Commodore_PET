@@ -264,6 +264,7 @@ class PetController:
         self.tape_latches = None          # mounted tape (milestone 79)
         self.tape_played = False
         self._recording = False
+        self.disk_path = None             # mounted D64/D80 image, if any
 
     # -- frame scheduler ---------------------------------------------------
     def run_frames(self, n, record=True):
@@ -376,6 +377,110 @@ class PetController:
         latches = decode_container(raw)
         self.mount_tape(latches)
         return latches
+
+    # -- disk drive: IEEE-488 device 8 with a mounted D64/D80 image ----------
+    def _pet_bus(self):
+        """The PET (6502-side) bus: the SuperPET wraps its 8032 bus."""
+        bus = self.machine.bus
+        return getattr(bus, "b", bus)
+
+    def mount_disk(self, path):
+        """Attach the IEEE-488 drive as device 8 with a D64 or D80 image.
+        The image is read into memory: writes from the PET (SAVE, DSAVE)
+        change that copy only.  save_disk() writes it out."""
+        if self.rung == "2001":
+            # BASIC 1's IEEE-488 routines never reach the drive (the kernal
+            # waits at $F199 and no command byte arrives); disk LOAD is
+            # verified on BASIC 2/4 only.  Use load_prg on the 2001.
+            raise RuntimeError("disk drives are not supported on the 2001 "
+                               "(BASIC 1) yet; load a .prg instead")
+        from pet.ieee488 import IEEE488Device, VirtualDrive
+        drive = VirtualDrive()
+        drive.mount_image(path)
+        self._pet_bus().ieee = IEEE488Device(drive)
+        self.disk_path = path
+        return drive.container
+
+    def unmount_disk(self):
+        """Detach device 8 (the PET then sees no drive on the bus)."""
+        self._pet_bus().ieee = None
+        self.disk_path = None
+
+    def disk_image(self):
+        """Current bytes of the mounted image (with any PET writes), or
+        None when no disk is mounted."""
+        dev = getattr(self._pet_bus(), "ieee", None)
+        container = getattr(getattr(dev, "drive", None), "container", None)
+        return None if container is None else bytes(container.image)
+
+    def save_disk(self, path):
+        """Write the mounted image, including the PET's writes, to path."""
+        data = self.disk_image()
+        if data is None:
+            raise RuntimeError("no disk mounted")
+        with open(path, "wb") as f:
+            f.write(data)
+
+    # -- PRG files: load straight into memory -----------------------------
+    # BASIC program pointers: TXTTAB (start), VARTAB, ARYTAB, STREND.
+    # BASIC 1 (2001) keeps them at $7A-$81, BASIC 2/4 at $28-$2F
+    # [C, read back after typing a program on each rung].
+    _BASIC_PTRS = {"basic1": 0x7A, "basic24": 0x28}
+
+    def load_prg(self, source):
+        """Load a .prg (path or bytes: 2-byte load address + data).
+
+        A BASIC program (load address $0401, or $0801 from a C64) is placed
+        at the start of BASIC, its line links are rebuilt and BASIC's end
+        pointers set, as LOAD does: it is ready to LIST or RUN.  Anything
+        else is machine code, written at its own load address (start it
+        with SYS).  Returns (start, end) of the loaded bytes."""
+        if self.rung == "superpet":
+            raise RuntimeError("PRG loading is for the PET's 6502 side; "
+                               "the SuperPET boots into the Waterloo monitor")
+        if isinstance(source, (bytes, bytearray)):
+            raw = bytes(source)
+        else:
+            with open(source, "rb") as f:
+                raw = f.read()
+        if len(raw) < 3:
+            raise ValueError("PRG file too short")
+        load = raw[0] | (raw[1] << 8)
+        body = raw[2:]
+        bus = self._pet_bus()
+        ptr = self._BASIC_PTRS["basic1" if self.rung == "2001" else "basic24"]
+        txttab = bus.read(ptr) | (bus.read(ptr + 1) << 8)
+        is_basic = load in (0x0401, 0x0801)
+        start = txttab if is_basic else load
+        end = start + len(body)
+        ram_top = min(getattr(bus, "ram_size", 0x8000) or 0x8000, 0x8000)
+        if start < 0x0400 or end > ram_top:
+            raise ValueError("PRG ($%04X-$%04X) does not fit in this PET's "
+                             "RAM ($0400-$%04X)" % (start, end - 1, ram_top - 1))
+        for i, b in enumerate(body):
+            bus.write(start + i, b)
+        if is_basic:
+            end = self._relink_basic(bus, start, end)
+            for off in (2, 4, 6):       # VARTAB = ARYTAB = STREND = end
+                bus.write(ptr + off, end & 0xFF)
+                bus.write(ptr + off + 1, end >> 8)
+        return start, end
+
+    @staticmethod
+    def _relink_basic(bus, start, limit):
+        """Rebuild the next-line links of a BASIC program at start (what
+        the ROM's LOAD does after loading, needed when a program moves).
+        Returns the address after the program's $0000 end marker."""
+        p = start
+        while p + 1 < limit and (bus.read(p) | bus.read(p + 1)):
+            q = p + 4                   # skip link + line number
+            while q < limit and bus.read(q):
+                q += 1
+            q += 1                      # past the line's $00
+            bus.write(p, q & 0xFF)
+            bus.write(p + 1, q >> 8)
+            p = q
+        return p + 2
 
     def save_tape_file(self, latches, path):
         """Write a captured latch stream as a PTAP container (raw)."""

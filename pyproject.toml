@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "commodore-pet"
+version = "0.1.0"
+description = "From-scratch Commodore PET family emulator (2001 to SuperPET) in pure Python"
+readme = "README.md"
+license = { text = "MIT (code only; ROM and disk images excluded, see LICENSE)" }
+requires-python = ">=3.9"
+dependencies = []      # stdlib only; the GUI needs Tk (tkinter)
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Topic :: System :: Emulators",
+]
+
+[project.urls]
+Repository = "https://github.com/telperion2025/Commodore_PET"
+
+[project.scripts]
+pet-emu = "ui.tk_frontend:cli"
+pet-headless = "run_headless:main"
+
+[tool.setuptools]
+packages = ["pet", "pet6502", "pet6809", "ui"]
+py-modules = ["run_headless"]

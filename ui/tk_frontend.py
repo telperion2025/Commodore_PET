@@ -104,6 +104,56 @@ class PetGui:
         if path:
             self.controller.mount_tape_file(path)
 
+    def _report(self, msg):
+        """Show a one-line message in the status bar (errors included)."""
+        self._message = msg
+        if getattr(self, "status", None) is not None:
+            self.status.config(text=msg)
+
+    def load_prg_file(self, path=None):
+        from tkinter import filedialog
+        if path is None:
+            path = filedialog.askopenfilename(
+                filetypes=[("PET program", "*.prg"), ("All files", "*")])
+        if not path:
+            return
+        try:
+            start, end = self.controller.load_prg(path)
+        except (OSError, ValueError, RuntimeError) as e:
+            self._report("Load PRG failed: %s" % e)
+            return
+        kind = "BASIC program: type RUN" if start in (0x0401,) else \
+            "machine code: start with SYS %d" % start
+        self._report("Loaded %s at $%04X-$%04X (%s)"
+                     % (os.path.basename(path), start, end - 1, kind))
+
+    def mount_disk_file(self, path=None):
+        from tkinter import filedialog
+        if path is None:
+            path = filedialog.askopenfilename(
+                filetypes=[("Disk image", "*.d64 *.d80"), ("All files", "*")])
+        if not path:
+            return
+        try:
+            self.controller.mount_disk(path)
+        except (OSError, ValueError, RuntimeError) as e:
+            self._report("Mount disk failed: %s" % e)
+            return
+        self._report("Disk %s in device 8 (changes stay in memory until "
+                     "Save disk...)" % os.path.basename(path))
+
+    def save_disk_file(self, path=None):
+        from tkinter import filedialog
+        if self.controller.disk_image() is None:
+            self._report("No disk mounted")
+            return
+        if path is None:
+            ext = os.path.splitext(self.controller.disk_path or "")[1] or ".d64"
+            path = filedialog.asksaveasfilename(defaultextension=ext)
+        if path:
+            self.controller.save_disk(path)
+            self._report("Disk saved to %s" % os.path.basename(path))
+
     def save_screenshot(self, path=None):
         from tkinter import filedialog
         from ui.screenshots import render_ppm, render_svg
@@ -150,6 +200,9 @@ class PetGui:
         bar = tk.Frame(self.root)
         bar.pack(fill="x")
         for label, cmd in (
+                ("Load PRG...", self.load_prg_file),
+                ("Mount disk...", self.mount_disk_file),
+                ("Save disk...", self.save_disk_file),
                 ("Mount tape...", self.mount_tape_file),
                 ("Screenshot...", self.save_screenshot),
                 ("Save state...", self.save_state),
@@ -245,7 +298,8 @@ class PetGui:
         self.text.delete("1.0", "end")
         self.text.insert("1.0", self.controller.screen_text())
         self.text.config(state="disabled")
-        self.status.config(text="frame %d" % self.controller.frame)
+        msg = getattr(self, "_message", None)
+        self.status.config(text=msg or "frame %d" % self.controller.frame)
 
     def mainloop(self):
         self.root.mainloop()
@@ -316,5 +370,17 @@ def main(argv=None):
     gui.mainloop()
 
 
+def cli():
+    """Console entry point: a plain message instead of a traceback when
+    no display or Tk is available."""
+    try:
+        main()
+    except GuiUnavailable as e:
+        sys.exit("pet-emu: %s (the GUI needs a display and Tk; "
+                 "pet-headless runs without one)" % e)
+    except RomGateError as e:
+        sys.exit("pet-emu: %s" % e)
+
+
 if __name__ == "__main__":
-    main()
+    cli()

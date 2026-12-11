@@ -29,10 +29,9 @@ All 96 milestones of the S0-S7 ladder in `docs/pet/milestones.md` are ticked:
 
 Open: D82 / D90 containers (no real images to verify against).
 
-**ROMs in the repository:** the PET 2001 (BASIC 1) and SuperPET Waterloo sets are
-committed under `roms/`. The 3032 / 4032 / 8032 / 8096 sets (BASIC 2 / 4) are
-not; place them in `roms/` (names and md5s in `docs/pet/rom-manifest.md`) to run
-those rungs. Their tests skip cleanly when the files are absent.
+**ROMs in the repository:** every rung's ROM set is committed under `roms/`
+(PET 2001, 3032, 4032, 8032/8096 and the SuperPET Waterloo set), each file
+md5-matched against `docs/pet/rom-manifest.md`.
 
 **Timing:** video sync (the PIA1 CB1 interrupt) is timed in CPU cycles at
 1 MHz: 60 Hz on the 2001/3032, and the frame length programmed into the CRTC on
@@ -56,15 +55,46 @@ roms/                      # committed development ROMs (see ROM policy)
 
 [VICE](https://vice-emu.sourceforge.io/) is used as a *reference implementation to read*, never wrapped. The 6502 core is validated against the Klaus Dormann functional test suite (see `resources/pet.md`). The MC6809 core (SuperPET Rung E) is cross-checked against the MC6809 package in [telperion2025/Dragon32](https://github.com/telperion2025/Dragon32), which is used as a behavioural oracle only: it is third-party GPL code (Jens Diemer's DragonPy/MC6809, based on XRoar) and is deliberately **not** vendored here, keeping this repo's from-scratch doctrine intact.
 
+## Licence
+
+The code is MIT-licensed (see `LICENSE`). The licence does not cover
+`roms/` or `disks/`: those images belong to their copyright holders and are
+included for development under the policy below.
+
 ## Copyright law
 
 ROM and disk images follow the policy in the "ROM and disk-image policy" section below (development use; fingerprints in `docs/pet/rom-manifest.md`). Manuals and books remain link-referenced only.
 
 ## Running
 
-- Headless: `python3 run_headless.py` boots the PET 2001 and prints the screen.
-- GUI: `python3 -m ui.tk_frontend [rung] [--roms DIR]` (no rung opens the ROM picker).
-- Tests: `python3 -m unittest discover -s tests` (about 8 minutes in pure Python).
+Needs Python 3.9 or newer (tested on 3.13); no third-party packages. The GUI
+needs Tk: on macOS use the python.org installer or Homebrew `python-tk`.
+
+From a clone:
+
+```
+pip install -e .        # optional: adds the pet-emu / pet-headless commands
+pet-emu                 # GUI with the ROM picker   (or: python3 -m ui.tk_frontend)
+pet-emu 8032            # straight into a model: 2001 3032 4032 8032 8096 superpet
+pet-headless            # boot the 2001 headless and print the screen
+python3 -m unittest discover -s tests    # full suite, ~35 minutes in pure Python
+```
+
+Install from the clone (`-e`): the emulator finds `roms/` next to its code.
+
+In the GUI:
+
+- **Load PRG...** loads a `.prg` straight into memory. BASIC programs (load
+  address $0401, or $0801 from a C64) are relinked and ready to `RUN`;
+  anything else lands at its own address, to start with `SYS`.
+- **Mount disk...** puts a D64 or D80 image in device 8 (`LOAD"NAME",8`,
+  `DIRECTORY`, `DSAVE`). Changes stay in memory until **Save disk...**;
+  the original file is never overwritten.
+- **Mount tape...**, **Screenshot...**, **Save/Restore state...**
+
+Known limitations: graphics characters show as `·` and reverse video is not
+shown in the GUI's text screen (screenshots render the real character ROM);
+disk drives don't work on the 2001 (BASIC 1), so use Load PRG there; no sound.
 
 ## ROM and disk-image policy
 

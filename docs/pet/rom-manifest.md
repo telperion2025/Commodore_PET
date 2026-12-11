@@ -9,6 +9,16 @@ committed or local-only.
 | rom-1-c000.901447-09.bin | 9eaf58aa938083ad74117a81ac460e37 | committed (revised BASIC 1 C000 chip; preferred by the loader over -01) |
 
 
+**Committed sets (2026-12-11):** PET 2001 (BASIC 1), PET 3032 (BASIC 2),
+PET 4032 / 8032 / 8096 (BASIC 4) and the SuperPET Waterloo set are all in
+`roms/`, every file md5-matched against the tables below. The BASIC 2/4 chips
+were taken from VICE's `data/PET` directory: VICE ships BASIC as combined
+images (`basic-2.901465-01-02.bin` = $C000+$D000, `basic-4.901465-23-20-21.bin`
+= $B000+$C000+$D000), split here into the per-chip files at 4K boundaries.
+VICE's `edit-4-80-b-50Hz.901474-04_.bin` is the `-0283` dump recorded below
+(its `edit-4-80-b-50Hz.901474-04.bin` is a different dump, md5
+6f6d732cc4376a3514d0e6e6e0b24d96, not used).
+
 Source: zimmers.net firmware directory (https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/).
 Place files under `roms/` locally. md5s recorded 2026-11-28.
 

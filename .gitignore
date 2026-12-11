@@ -5,3 +5,7 @@ __pycache__/
 *.pyc
 # Scratch
 *.log
+# packaging
+*.egg-info/
+build/
+dist/
