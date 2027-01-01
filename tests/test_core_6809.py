@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Unit tests for the from-scratch MC6809 core (pet6809).
 
 Semantics cross-checked against the MC6809 programming card; the Dragon32

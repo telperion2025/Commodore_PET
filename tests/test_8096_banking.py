@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Milestone 88: the banking law EXERCISED — a BASIC program drives the
 64K expansion through a RAM-resident bank manager, with block select
 and write-protect bits verified from BASIC.

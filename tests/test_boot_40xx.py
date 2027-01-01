@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Boot tests for 4032/8032 (skip if ROMs absent)."""
 
 import os

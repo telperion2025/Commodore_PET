@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """PET 2001 (static board) bus: 8K RAM, 1K screen RAM (mirrored), ROM region
 0x9000-0xFFFF (28K), memory-mapped I/O at 0xE800-0xEFFF (PIA1/PIA2/VIA)."""
 

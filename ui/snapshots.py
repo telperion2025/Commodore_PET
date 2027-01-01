@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """State snapshots (milestone 82): save/restore the FULL machine state.
 
 The snapshot law: a snapshot is a deep copy of the live object

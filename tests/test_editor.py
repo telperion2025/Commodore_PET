@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """S2 milestone 29: 2001 line-editor laws, verified against the real
 BASIC 1 ROM [C, empirical — every law below was observed on the booted
 ROM, not assumed]:

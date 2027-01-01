@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Commodore 1541 D64 disk container reader (S6, milestone 66).
 
 Decoded-sector D64 images (the CBM DOS geometry: 35 tracks, variable

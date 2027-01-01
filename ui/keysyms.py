@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Keysym tables for the three PET keyboard matrices (milestone 78).
 
 The GUI law (design-spec S3): tkinter sends X11 keysyms ("a", "Return",

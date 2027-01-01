@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Milestones 77 (ROM picker with md5 gate) + 78 (keysym tables for all
 three matrices), tested headless per the S7 GUI law: Tk only draws and
 forwards; every decision lives in controller/keysym code."""

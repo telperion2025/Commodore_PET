@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Milestone 93: the MOS 6702 protection chip (dongle) law.
 
 The 6702 sits at $EFE0-$EFE3 in the SuperPET register block.  Register

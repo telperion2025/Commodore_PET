@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Tests for the D80 (8050) container reader — milestone 67.
 
 Builds synthetic D80 images in memory (no ROMs or real disk images

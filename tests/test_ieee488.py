@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """IEEE-488 virtual drive tests (S6).
 
 Unit tests exercise the device state machine directly (no ROMs needed).

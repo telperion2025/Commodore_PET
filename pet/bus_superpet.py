@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """SuperPET / MMF 9000 bus: the 6809's 64K address space.
 
 Memory-map law [S, per Andre Fachat's SuperPET page, which derives it from

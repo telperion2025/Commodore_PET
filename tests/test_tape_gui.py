@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Milestone 79: tape mount/record with auto-play on loader entry,
 through the headless controller.  All law references: the cassette
 round-trip tests (milestones 39/48) and the golden tape (milestone 44).

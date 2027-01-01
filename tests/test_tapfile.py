@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """.TAP (VICE raw tape) images and the GUI tape deck, against the real
 ROMs: a SAVE writes a standard PET tape, .TAP files round trip, LOAD
 finds a named file on a multi-file tape, and tapes with nominal PET

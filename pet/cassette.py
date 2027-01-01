@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Datasette cassette model (minimal).
 
 Records bits written via VIA PB3 and feeds bits back via PIA1 CA1.

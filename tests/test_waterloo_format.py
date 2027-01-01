@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Milestone 71: the Waterloo file-image block format, on real bytes.
 
 The m65 mystery closed: the microMonitor does NOT expect a flat

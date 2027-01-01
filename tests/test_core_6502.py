@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Regression tests for the 6502 core fixes (2026-11-28 review):
 
 1. RTI must pop P exactly once (the double-pop consumed the return PC low

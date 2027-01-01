@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Waterloo file-image block format (milestone 71).
 
 What the SuperPET microMonitor expects to receive after the IEEE-488

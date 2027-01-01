@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Milestone 76: headless controller API (frame scheduler, interrupt
 cadence ledger, ROM md5 gate).  The S7 GUI law: everything the tkinter
 frontend will do must be exercisable headless from THIS test."""

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """MC6809 CPU core for the Commodore PET emulator (SuperPET Rung E).
 
 Bus-agnostic: memory and (memory-mapped) I/O go through the Bus object.

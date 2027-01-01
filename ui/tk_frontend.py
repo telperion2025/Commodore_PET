@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Tkinter frontend for the PET ladder (milestones 77-82).
 
 The S7 GUI law: the Tk layer is a THIN shell over the headless

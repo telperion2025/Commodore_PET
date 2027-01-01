@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Milestone 21: 6502 cycle-count suite.
 
 Base cycle counts for all 256 opcodes are measured behaviorally on the flat

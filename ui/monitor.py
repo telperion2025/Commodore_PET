@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Monitor window: idle-loop classification, Ace law (milestone 80).
 
 The Ace-method monitor law: do not GUESS what the machine is doing —

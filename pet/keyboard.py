@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """PET 2001 chiclet keyboard matrix — milestone 23.
 
 Empirically captured from the real BASIC 1 ROM editor (boot fresh, hold

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """VICE / CCS64 raw tape images (.TAP, "C64-TAPE-RAW") for the PET.
 
 The emulator's tape model (pet/cassette.py, bus.play_tape) is a stream of

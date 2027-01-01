@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Port-table conformance for Rung B (milestone 50).
 
 The contract is docs/pet/port-tables.md — the curated PETdoc

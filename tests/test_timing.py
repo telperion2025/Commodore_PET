@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Video-sync timing: the interrupt cadence follows bus cycles, not
 instruction count, so the jiffy clock runs at the real frame rate."""
 

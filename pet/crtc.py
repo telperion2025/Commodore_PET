@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """MOS 6545 CRTC (PET 4032/8032 variant) — real register model (milestone 53).
 
 [C, empirical boot capture 2026-12-05] Both CRTC editors program the full
