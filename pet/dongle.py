@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """MOS 6702 protection chip ("dongle") for the SuperPET Waterloo languages.
 
 Law [S: reverse-engineered register behaviour, cross-checked against the

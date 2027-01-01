@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """PET 4032/8032 bus: 32K RAM, screen RAM, ROM region 0x9000-0xFFFF, I/O at 0xE800.
 
 Shared by Rung B (4032, 40-col, 1K screen) and Rung C (8032, 80-col, 2K screen).

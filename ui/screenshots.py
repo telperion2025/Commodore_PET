@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Screenshot pipeline (milestone 81): PPM + SVG, white on green.
 
 The screenshot renders the machine's screen CODES through the REAL

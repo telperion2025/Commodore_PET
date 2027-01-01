@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Bitmap screen rendering through the machine's real character ROM.
 
 Toolkit-independent: the Tk frontend (ui/tk_frontend.py) and the

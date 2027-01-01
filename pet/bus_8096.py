@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """PET 8096: an 8032 plus the 64K expansion board.
 
 Memory-mapping law [C, verified 2026-11-29 against André Fachat's 8x96 page

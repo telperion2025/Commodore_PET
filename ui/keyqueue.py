@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Host keystrokes -> PET keyboard matrix, one key at a time.
 
 A host keyboard (or a paste, or a fast typist) can deliver several key

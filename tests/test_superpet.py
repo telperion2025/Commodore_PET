@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Boot test for the SuperPET (Rung E): the Waterloo microMonitor ROM set
 must come up on the shared 8032 screen with its menu.  Skips if the
 Waterloo ROMs are not in roms/ (they are not part of the committed

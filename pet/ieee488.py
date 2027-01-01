@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """IEEE-488 virtual drive (S6) for the PET/SuperPET machines.
 
 Protocol ground truth was extracted by single-stepping the real Waterloo

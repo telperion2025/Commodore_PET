@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """MOS 6502 CPU core (bus-agnostic).
 
 Implements the full documented instruction set plus the most common illegal

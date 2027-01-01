@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Bitmap screen: glyphs from the real character ROM, reverse video,
 VIA-selected character set, cell diffing, and the Tk canvas glue
 (driven through a stand-in tkinter, so no display is needed)."""

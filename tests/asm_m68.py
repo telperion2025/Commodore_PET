@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 # ---------------------------------------------------------------------------
 # tiny two-pass assembler (6502 subset: imm/zp/abs/(zp),Y/imp + relative)
 _OPS = {

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """PET 2001 ROM SAVE pulse-law suite (milestone 35).
 
 [C] Empirically captured law (Ace method): boots the Original PET 2001

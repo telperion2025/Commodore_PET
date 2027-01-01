@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Milestone 96: 6809 functional-suite gate — the Dormann analogue.
 
 No public canonical 6809 Dormann binary is available offline, so this is

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Milestone 95: the SuperPET's $9xxx banked RAM EXERCISED — a 64K RAM
 test running on the real 6809 core through the real bank register, with
 the write-only register laws pinned bus-level (ROM-independent: the

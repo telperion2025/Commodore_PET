@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Milestone 58: Rung C full S1-S5 gates green on the 8032 [C].
 
 The aggregate acceptance record — the whole S1-S5 ladder exercised on a

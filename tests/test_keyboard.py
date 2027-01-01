@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """S2 acceptance: the 2001 chiclet matrix drives the real ROM editor.
 
 Milestones 23 (matrix in pet/keyboard.py), 25 (shift law), 28

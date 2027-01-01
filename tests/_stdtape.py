@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Independent PET tape decoder written from the published tape format
 (short/medium/long waves; a byte = long+medium marker, 8 bits
 0 = short+medium, 1 = medium+short, then an odd-parity bit), NOT from

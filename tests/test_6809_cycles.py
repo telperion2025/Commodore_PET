@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """m96: 6809 cycle counts pinned against an external oracle.
 
 Oracle: the XRoar-derived MC6809 opcode table shipped in the MC6809data

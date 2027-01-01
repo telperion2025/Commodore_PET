@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Milestone 72 (Rung E headline): boot a Waterloo language (microBASIC)
 from the microMonitor's disk menu, then type and run a program through
 the real keyboard matrix.  Skips if the Waterloo ROMs or the language

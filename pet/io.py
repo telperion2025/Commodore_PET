@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """6821 PIA and 6522 VIA models (minimal, sufficient for PET boot)."""
 
 

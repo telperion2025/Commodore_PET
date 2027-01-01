@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Milestone 20: the Dormann 6502 functional suite as the conformance
 gate, in headless checkpoint mode.
 

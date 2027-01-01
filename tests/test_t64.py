@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """T64 archives: directory parsing (including the common bad end
 address) and Load PRG from a T64 on the real 2001 ROM."""
 

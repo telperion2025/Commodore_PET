@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """S1 acceptance: PET 2001 cold-boots to READY."""
 
 import os

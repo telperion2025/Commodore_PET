@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Milestone 94: CPU switching through the $EFF8 system latch.
 
 Laws [S: badline superpet.rb/board.rb after Levak PET-Interfaces.txt,

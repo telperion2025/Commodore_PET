@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Milestone 89: the I/O and screen peek-through bits verified UNDER
 BANKING on the booted 8096 — the same RAM-resident-manager discipline as
 milestone 88 (the ROM-resident interpreter can never hold the bank

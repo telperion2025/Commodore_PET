@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Commodore 8050 D80 disk container reader (S6, milestone 67).
 
 Sector-for-sector D80 images (256-byte sectors, 77 tracks, 2083 sectors

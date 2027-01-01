@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Tests for the D64 container reader (pet/d64.py).
 
 Builds synthetic D64 images in-memory (no fixture files needed):

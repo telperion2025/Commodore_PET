@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Headless controller API for the PET ladder (milestone 76).
 
 The S7 GUI law (design-spec S3, the Ace/TRS-80 frontend doctrine): the

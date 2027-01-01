@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Controller: PRG loading straight into memory, and D64/D80 images
 mounted as IEEE-488 device 8 (the GUI's Load PRG / Mount disk / Save disk)."""
 

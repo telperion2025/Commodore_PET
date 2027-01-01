@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """S7 milestones 80-85, headless per the GUI law:
 80 — monitor window classifying idle loops (Ace law)
 81 — screenshot pipeline (PPM/SVG, white-on-green)

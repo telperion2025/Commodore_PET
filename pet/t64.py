@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """T64 tape archives (C64S format) [VICE manual, "The T64 format"].
 
   0   32  signature, starts "C64" ("C64 tape image file", "C64S tape ...")

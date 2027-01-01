@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Milestone 53: the real 6545 CRTC register model (pet/crtc.py).
 
 Two tiers:

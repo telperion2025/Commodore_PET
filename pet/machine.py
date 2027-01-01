@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """PET 2001 machine: frame scheduler, interrupt cadence."""
 
 import os

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Milestone 73 (Rung E): boot a SECOND Waterloo language from disk —
 microAPL v1.1 from the No6702-2 disk through the microMonitor.
 

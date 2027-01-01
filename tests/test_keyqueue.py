@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """GUI keyboard path: host keysyms -> KeyQueue -> PET matrix, with the
 real editor ROMs reading the keys.  Everything is pushed in one burst,
 as a fast typist or a paste delivers it."""

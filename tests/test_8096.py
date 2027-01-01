@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Boot test for the PET 8096 (8032 + 64K expansion board)."""
 
 import os

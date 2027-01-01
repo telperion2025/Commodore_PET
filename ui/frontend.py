@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Tk-free frontend controller for the PET 2001."""
 
 class FrontendController:

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Christison. MIT licence, see LICENSE.
 """Load PET ROMs into a 28K (0x9000-0xFFFF) image.
 
 ROM law [C, verified against the VICE manual (vice-emu.sourceforge.io/vice_3.html)
